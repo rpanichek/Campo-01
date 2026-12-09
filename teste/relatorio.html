@@ -74,9 +74,39 @@ header.top .grow { flex: 1; min-width: 0; }
 .addrow input { flex: 1 1 100%; }
 .addrow .btn { flex: 1; }
 .btn.sm { min-height: 44px; padding: 0 14px; }
-.estatico input[type=time] { width: 100%; box-sizing: border-box; font-size: 1.25rem; font-weight: 700; text-align: center; min-height: 52px; }
-.estatico .agora { width: 100%; margin-top: 8px; }
+.estatico input.hora { font-size: 1.35rem; font-weight: 700; text-align: center; min-height: 56px; cursor: pointer; letter-spacing: .04em; }
 .estatico .hint { margin: 8px 0 0; }
+/* Seletor de hora próprio (folha que sobe do rodapé): cabe em qualquer tela, com botões sempre visíveis */
+.folha { position: fixed; inset: 0; z-index: 40; background: rgba(10,14,30,.55); display: flex; align-items: flex-end; justify-content: center; }
+.folha-in { width: 100%; max-width: 480px; background: var(--surface); color: var(--ink); border-radius: 18px 18px 0 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px)); display: grid; gap: 12px; max-height: 100%; overflow-y: auto; }
+.folha-in h2 { margin: 0; font-size: 1rem; text-align: center; }
+.hr-visor { text-align: center; font: 700 2.6rem/1 var(--font); color: var(--teal); letter-spacing: .04em; }
+.hr-rodas { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.hr-col { display: grid; gap: 4px; justify-items: stretch; }
+.hr-rot { text-align: center; font-size: .75rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.roda { height: 220px; overflow-y: auto; scroll-snap-type: y mandatory; border: 1.5px solid var(--line); border-radius: 12px; background: var(--field); scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+  background-image: linear-gradient(var(--line), var(--line)), linear-gradient(var(--line), var(--line)); background-size: 70% 2px; background-repeat: no-repeat; background-position: 50% 87px, 50% 131px; }
+.roda::-webkit-scrollbar { display: none; }
+.roda .pad { height: 88px; }
+.roda button { display: block; width: 100%; height: 44px; border: 0; background: none; color: var(--muted); font: 600 1.35rem/44px var(--font); scroll-snap-align: center; padding: 0; }
+.roda button.on { color: var(--ink); font-weight: 800; font-size: 1.6rem; }
+.hr-dica { margin: 0; text-align: center; }
+.hr-acoes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.hr-acoes .btn { padding: 0 6px; min-width: 0; }
+@media (max-width: 400px) { header.top .in { gap: 8px; } header.top .logo { height: 34px; } .hbtn { padding: 6px 9px; } }
+/* Manual de ajuda */
+.aj details { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.aj summary { cursor: pointer; padding: 14px 16px; font-weight: 700; font-size: .95rem; list-style: none; display: flex; justify-content: space-between; gap: 10px; }
+.aj summary::-webkit-details-marker { display: none; }
+.aj summary::after { content: "+"; color: var(--teal); font-weight: 800; }
+.aj details[open] summary::after { content: "–"; }
+.aj .ct { padding: 0 16px 14px; display: grid; gap: 8px; font-size: .88rem; }
+.aj .ct p, .aj .ct li { color: var(--ink); font-size: .88rem; margin: 0; }
+.aj .ct ul, .aj .ct ol { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+.aj .ct b { color: var(--teal); }
+.aj .so-config summary { border-left: 4px solid var(--teal); border-radius: 12px 0 0 12px; }
+.aj .nivel { font-size: .82rem; color: var(--muted); }
+.aj .grupo { margin: 6px 0 0; font-size: .75rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
 .panel { position: fixed; inset: 0; z-index: 20; background: var(--bg); overflow-y: auto; padding-inline: 16px; padding-bottom: calc(32px + env(safe-area-inset-bottom, 0px)); }
 .panel .ph { position: sticky; top: 0; z-index: 1; background: #2D4388; color: #fff; margin-inline: -16px; padding: calc(14px + env(safe-area-inset-top, 0px)) 16px 14px; }
 .panel .ph .in { max-width: 640px; margin-inline: auto; display: flex; align-items: center; gap: 12px; }
@@ -197,6 +227,7 @@ button { font: inherit; cursor: pointer; }
       <p>Topografia</p>
     </div>
     <button id="btn-install" type="button" hidden>Instalar</button>
+    <button id="btn-ajuda" class="hbtn" type="button" aria-haspopup="dialog">Ajuda</button>
     <a id="btn-inicio" class="hbtn" href="index.html" style="text-decoration:none">Início</a>
     <span id="net" class="chip">Online</span>
   </div>
@@ -255,14 +286,12 @@ button { font: inherit; cursor: pointer; }
       <div class="row">
         <div>
           <label class="lbl" for="f-hini">Hora início</label>
-          <input id="f-hini" type="time" step="60">
-          <button type="button" class="btn sm agora" data-agora="f-hini">Agora</button>
+          <input id="f-hini" class="hora" type="text" readonly inputmode="none" placeholder="--:--" aria-haspopup="dialog">
           <div class="msg" data-for="f-hini"></div>
         </div>
         <div>
           <label class="lbl" for="f-hfim">Hora fim</label>
-          <input id="f-hfim" type="time" step="60">
-          <button type="button" class="btn sm agora" data-agora="f-hfim">Agora</button>
+          <input id="f-hfim" class="hora" type="text" readonly inputmode="none" placeholder="--:--" aria-haspopup="dialog">
           <div class="msg" data-for="f-hfim"></div>
         </div>
       </div>
@@ -389,7 +418,7 @@ button { font: inherit; cursor: pointer; }
     <button id="btn-clear" class="btn danger" type="button">Limpar dados deste ponto</button>
   </section>
 
-  <div class="foot"><span id="saved">O rascunho é guardado automaticamente neste aparelho.</span><span>Versão 24</span></div>
+  <div class="foot"><span id="saved">O rascunho é guardado automaticamente neste aparelho.</span><span>Versão 25</span></div>
 </main>
 
 <div class="bar">
@@ -445,6 +474,207 @@ button { font: inherit; cursor: pointer; }
         <button id="env-share2" class="btn primary" type="button">Abrir compartilhamento</button>
       </div>
     </section>
+  </div>
+</div>
+<div id="panel-ajuda" class="panel" role="dialog" aria-modal="true" aria-labelledby="h-ajuda" hidden>
+  <div class="ph"><div class="in">
+    <h2 id="h-ajuda">Ajuda do Relatório de Campo</h2>
+    <button id="btn-ajuda-close" class="hbtn" type="button">Fechar</button>
+  </div></div>
+  <div class="pb aj">
+    <p class="nivel" id="aj-nivel">Toque em um assunto para abrir.</p>
+
+    <h3 class="grupo">Preenchimento</h3>
+    <details>
+      <summary>Visão geral: do campo ao Drive</summary>
+      <div class="ct">
+        <ol>
+          <li>Preencha os campos de cima para baixo. Tudo fica guardado sozinho no aparelho (rascunho), mesmo sem internet.</li>
+          <li>Tire pelo menos <b>2 fotos</b>.</li>
+          <li>Toque em <b>Salvar relatório</b>. Se faltar algo, o campo fica em vermelho com a explicação.</li>
+          <li>Com internet, o app gera o PDF e envia sozinho ao <b>Drive da M3E</b> (Projeto / Data / Técnico). Sem internet, ele espera e envia quando a conexão voltar.</li>
+          <li>Para o próximo ponto, toque em <b>Novo relatório</b>: projeto, técnico, tipos e equipamento já vêm preenchidos.</li>
+        </ol>
+        <p>No topo: <b>Online/Offline</b> mostra a conexão; <b>Início</b> volta à tela principal; <b>Instalar</b> (quando aparece) coloca o app na tela do celular.</p>
+      </div>
+    </details>
+    <details>
+      <summary>Permissões do aparelho</summary>
+      <div class="ct">
+        <p>No primeiro uso aparece o cartão <b>Permissões do aparelho</b>. Toque em <b>Liberar permissões</b> e escolha <b>Permitir</b> para localização e câmera.</p>
+        <p>Depois de liberadas, o app não pergunta de novo. Ele só confere outra vez se o GPS for recusado ou a cada 7 dias.</p>
+        <p>Se aparecer <b>bloqueada</b>: no navegador, toque no cadeado ao lado do endereço › Permissões. No app instalado: Configurações do celular › Apps › Relatório M3E › Permissões. Depois toque em <b>Verificar novamente</b>.</p>
+      </div>
+    </details>
+    <details>
+      <summary>Identificação</summary>
+      <div class="ct">
+        <ul>
+          <li><b>Projeto, Técnico de Campo, Tipo de levantamento, Tipo de coleta:</b> toque no campo para abrir a lista. Digite parte do nome na pesquisa para achar mais rápido.</li>
+          <li><b>Tipo de levantamento Drenagem:</b> faz aparecer o cartão Drenagem (veja abaixo).</li>
+          <li><b>Tipo de coleta Estático:</b> faz aparecer <b>Hora início</b> e <b>Hora fim</b>. Toque no campo: o seletor abre na hora atual. Gire as colunas (ou toque no número) e toque em <b>Definir</b>. Para registrar a hora de agora, basta abrir e tocar em Definir. <b>Limpar</b> apaga a hora. A duração da sessão aparece logo abaixo.</li>
+          <li><b>Data:</b> preenchida sozinha com a data de hoje; não é editável.</li>
+        </ul>
+        <p>Não achou o item na lista? Peça a quem configura o relatório para incluir.</p>
+      </div>
+    </details>
+    <details>
+      <summary>Vértice e coordenadas</summary>
+      <div class="ct">
+        <ul>
+          <li><b>Nome do vértice:</b> como está no croqui (ex.: V-012).</li>
+          <li><b>Capturar posição do GPS:</b> o app busca a posição e fixa sozinho quando a precisão chega a ±3 m (ou após 12 s, com a melhor obtida). Para fixar antes, toque de novo no botão.</li>
+          <li>Sem sinal, digite <b>Latitude</b> e <b>Longitude</b> em graus decimais (ex.: -23.550520). O PDF indica que foram digitadas.</li>
+        </ul>
+        <p>A posição do celular é aproximada e <b>não substitui</b> o levantamento GNSS de precisão.</p>
+      </div>
+    </details>
+    <details>
+      <summary>Equipamento e antena</summary>
+      <div class="ct">
+        <ul>
+          <li><b>Equipamento:</b> escolha na lista.</li>
+          <li><b>Altura da antena:</b> em centímetros (ex.: 200,0).</li>
+          <li><b>Tipo de altura:</b> Vertical ou Inclinada.</li>
+        </ul>
+      </div>
+    </details>
+    <details>
+      <summary>Drenagem (só quando o tipo é Drenagem)</summary>
+      <div class="ct">
+        <ul>
+          <li><b>Tipo de elemento:</b> obrigatório. Em <b>Outro</b>, escreva qual é.</li>
+          <li><b>Cota de fundo</b> e <b>Diâmetro do tubo</b> (cm): opcionais.</li>
+          <li><b>+ Adicionar ponto:</b> uma linha por ponto coletado (nome e descrição). O × remove a linha.</li>
+        </ul>
+      </div>
+    </details>
+    <details>
+      <summary>Observações e fotos</summary>
+      <div class="ct">
+        <ul>
+          <li><b>Observações:</b> opcional (condições do local, obstruções, ocorrências).</li>
+          <li><b>Tirar foto</b> abre a câmera; <b>Da galeria</b> permite escolher várias. Mínimo de 2 fotos. O × na foto remove.</li>
+          <li>As fotos são reduzidas automaticamente. Evite exageros: o PDF tem limite de 30 MB.</li>
+        </ul>
+      </div>
+    </details>
+    <details>
+      <summary>Salvar, novo relatório e limpar</summary>
+      <div class="ct">
+        <ul>
+          <li><b>Salvar relatório</b> (no rodapé ou no fim da página): grava o relatório no aparelho e coloca na fila do Drive. Depois de salvo, o botão mostra <b>Relatório salvo</b>; se você alterar algo, vira <b>Salvar alterações</b>.</li>
+          <li><b>Novo relatório:</b> só é liberado depois de salvar.</li>
+          <li><b>Limpar dados deste ponto:</b> apaga os campos do ponto atual (toque duas vezes para confirmar). Não apaga relatórios já salvos.</li>
+        </ul>
+      </div>
+    </details>
+    <details>
+      <summary>Enviar, editar e excluir relatórios</summary>
+      <div class="ct">
+        <p>Toque em <b>Enviar</b> (o número mostra quantos relatórios estão salvos no aparelho).</p>
+        <ul>
+          <li>Marque os relatórios e escolha <b>Um PDF por relatório</b> ou <b>Um único PDF</b>. <b>Compartilhar</b> abre WhatsApp, e-mail etc.; <b>Baixar</b> salva em Downloads.</li>
+          <li><b>no Drive ✓</b> indica que o relatório já chegou ao Drive. O quadro <b>Drive da M3E</b> mostra a situação do envio.</li>
+          <li><b>Editar:</b> abre o relatório para correção. Ao salvar de novo, o Drive recebe uma revisão nova (<b>_R01</b>, <b>_R02</b>…) e a anterior é mantida.</li>
+          <li><b>Excluir</b> e depois <b>Confirmar:</b> tira o relatório do aparelho. No Drive nada é apagado: os arquivos ganham o final <b>_anulado</b>.</li>
+        </ul>
+      </div>
+    </details>
+    <details>
+      <summary>Sem internet e sair do app</summary>
+      <div class="ct">
+        <ul>
+          <li>Depois do primeiro acesso, o app abre e funciona sem internet. Os relatórios ficam no aparelho e vão ao Drive quando a conexão voltar (o app tenta sozinho a cada 2 minutos e ao reabrir).</li>
+          <li><b>Sair</b> (na tela inicial) apaga os dados do app deste aparelho. Se houver relatório ainda não enviado, aparece um aviso: toque em <b>Cancelar</b>, conecte-se e aguarde o envio.</li>
+        </ul>
+      </div>
+    </details>
+    <details>
+      <summary>Problemas comuns e como corrigir</summary>
+      <div class="ct">
+        <ul>
+          <li><b>"Faltam dados para salvar":</b> role até o campo em vermelho e leia a mensagem abaixo dele.</li>
+          <li><b>"A hora fim deve ser depois da hora início":</b> confira as duas horas do Estático.</li>
+          <li><b>GPS não funciona:</b> abriu o link pelo WhatsApp? Toque nos três pontinhos › Abrir no Chrome (ou Safari). Confira também a permissão de localização e vá para um local aberto. Sem jeito, digite as coordenadas.</li>
+          <li><b>"Não foi possível gravar neste aparelho":</b> armazenamento cheio. Libere espaço no celular ou exclua relatórios antigos que já estão no Drive.</li>
+          <li><b>"Não foi possível enviar ao Drive":</b> o app tenta de novo sozinho. Se persistir, confira a internet e se o login está ativo (feche e abra o app com internet).</li>
+          <li><b>PDF acima de 30 MB:</b> edite o relatório e remova algumas fotos.</li>
+          <li><b>"Este relatório pertence a outro técnico":</b> só quem criou (ou um administrador) pode alterar ou excluir no Drive.</li>
+          <li><b>Item errado escolhido:</b> toque no campo e escolha outro. Relatório já salvo: Enviar › Editar › corrija › Salvar alterações.</li>
+          <li><b>App desatualizado:</b> abra com internet e recarregue; a versão aparece no rodapé da página.</li>
+        </ul>
+      </div>
+    </details>
+
+    <h3 class="grupo so-config" hidden>Configuração do relatório</h3>
+    <details class="so-config" hidden>
+      <summary>Seu nível: Configuração</summary>
+      <div class="ct">
+        <p>Além de preencher, você mantém as listas do relatório (Projetos, Técnicos de Campo, Tipos de levantamento, Tipos de coleta e Equipamentos). As mudanças valem para todos os aparelhos.</p>
+      </div>
+    </details>
+    <details class="so-config" hidden>
+      <summary>Incluir e remover itens pelo app</summary>
+      <div class="ct">
+        <ul>
+          <li><b>Incluir:</b> abra a lista, digite o nome na pesquisa e toque em <b>+ Adicionar "…"</b> (ou <b>+ Adicionar novo item</b>). O item é selecionado na hora, entra na planilha e chega aos outros aparelhos em instantes.</li>
+          <li><b>Remover:</b> na lista, toque em <b>Remover</b> e depois em <b>Confirmar</b> (o Confirmar fica disponível por alguns segundos). O item sai da planilha e dos outros aparelhos.</li>
+          <li>Relatórios já feitos não mudam ao remover um item da lista.</li>
+          <li>Sem internet, a inclusão fica guardada e vai à planilha quando a conexão voltar.</li>
+        </ul>
+      </div>
+    </details>
+    <details class="so-config" hidden>
+      <summary>Planilha "Listas - Relatório de Campo"</summary>
+      <div class="ct">
+        <ul>
+          <li>Aba <b>Listas</b>: uma coluna por lista (Projeto, Técnico de Campo, Tipo de Levantamento, Equipamento, Tipo de Coleta). Escreva o item na primeira linha vazia da coluna; para retirar, apague e suba os de baixo.</li>
+          <li><b>Não altere os títulos da linha 1:</b> o app reconhece cada lista por eles.</li>
+          <li>Projetos no padrão <b>número - nome - cliente</b> (ex.: 1208 - Linhas 11 12 13 - Trivia Trens).</li>
+          <li>Itens repetidos ficam em vermelho: deixe só um.</li>
+          <li>Com o envio automático ativo, cada alteração chega aos celulares em instantes. Manualmente: menu <b>App M3E › Enviar listas ao app agora</b>.</li>
+          <li>Aba <b>Registro do app</b>: cada envio de relatório ao Drive (e cada erro), para conferência.</li>
+          <li>Aba oculta <b>Controle de relatórios</b>: dono e versões de cada relatório. <b>Não edite.</b></li>
+        </ul>
+      </div>
+    </details>
+    <details class="so-config" hidden>
+      <summary>Nomes que mudam o formulário</summary>
+      <div class="ct">
+        <ul>
+          <li>Tipo de levantamento com a palavra <b>Drenagem</b> mostra o cartão Drenagem.</li>
+          <li>Tipo de coleta com a palavra <b>Estático</b> mostra Hora início e Hora fim (obrigatórias).</li>
+          <li>Ao renomear esses itens, mantenha essas palavras para não perder os campos extras.</li>
+        </ul>
+      </div>
+    </details>
+    <details class="so-config" hidden>
+      <summary>Drive e acesso das pessoas</summary>
+      <div class="ct">
+        <ul>
+          <li>Os PDFs ficam na pasta <b>Relatórios de Campo</b> do Drive da M3E: Projeto / Data / Técnico de Campo.</li>
+          <li>Revisões geram arquivos novos (_R01, _R02…); exclusões no app marcam os arquivos como <b>_anulado</b>.</li>
+          <li>Quem pode usar o app e com qual nível (Preenchimento ou Configuração) é definido pelo administrador na tela inicial.</li>
+        </ul>
+      </div>
+    </details>
+  </div>
+</div>
+<div id="sheet-hora" class="folha" role="dialog" aria-modal="true" aria-labelledby="h-hora" hidden>
+  <div class="folha-in">
+    <h2 id="h-hora">Hora</h2>
+    <div class="hr-visor" aria-hidden="true"><span id="hr-h">00</span>:<span id="hr-m">00</span></div>
+    <div class="hr-rodas">
+      <div class="hr-col"><span class="hr-rot">Hora</span><div id="roda-h" class="roda" tabindex="0" aria-label="Hora"></div></div>
+      <div class="hr-col"><span class="hr-rot">Minuto</span><div id="roda-m" class="roda" tabindex="0" aria-label="Minuto"></div></div>
+    </div>
+    <p class="hint hr-dica">Gire as colunas ou toque no número. Com o campo vazio, abre na hora atual: para usar a hora de agora, toque direto em Definir.</p>
+    <div class="hr-acoes">
+      <button id="hr-limpar" class="btn" type="button">Limpar</button>
+      <button id="hr-cancelar" class="btn" type="button">Cancelar</button>
+      <button id="hr-definir" class="btn primary" type="button">Definir</button>
+    </div>
   </div>
 </div>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
@@ -618,15 +848,52 @@ button { font: inherit; cursor: pointer; }
     var est = ehEstatico(estado.coleta);
     $('wrap-estatico').hidden = !est;
     var d = duracao(estado);
-    $('dur-estatico').textContent = d ? 'Duração da sessão: ' + d + '.' : 'Toque no campo para escolher a hora ou em Agora para usar a hora atual.';
+    $('dur-estatico').textContent = d ? 'Duração da sessão: ' + d + '.' : 'Toque no campo para escolher a hora. O seletor abre na hora atual.';
   }
-  document.querySelectorAll('[data-agora]').forEach(function (b) {
-    b.addEventListener('click', function () {
-      var id = b.getAttribute('data-agora'), d = new Date(), p = function (n) { return String(n).padStart(2, '0'); };
-      $(id).value = p(d.getHours()) + ':' + p(d.getMinutes());
-      daTela(); limparErro(id); agendarSalvar();
+  /* Seletor de hora: abre na hora já escolhida ou, se vazio, na hora atual (Definir = agora). */
+  var horaAlvo = null, ITEM_H = 44;
+  function p2(n) { return String(n).padStart(2, '0'); }
+  function montarRoda(id, total) {
+    var r = $(id), html = '<div class="pad"></div>';
+    for (var i = 0; i < total; i++) html += '<button type="button" tabindex="-1" data-v="' + i + '">' + p2(i) + '</button>';
+    r.innerHTML = html + '<div class="pad"></div>';
+    // O encaixe no número é feito pelo próprio navegador (scroll-snap); aqui só se atualiza o visor.
+    r.addEventListener('scroll', function () { marcarRoda(r); }, { passive: true });
+    r.addEventListener('click', function (e) { var b = e.target.closest('button[data-v]'); if (b) { r.scrollTop = +b.dataset.v * ITEM_H; marcarRoda(r); } });
+    r.addEventListener('keydown', function (e) {
+      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+      e.preventDefault(); r.scrollTop = Math.max(0, Math.min(total - 1, valorRoda(r) + (e.key === 'ArrowUp' ? -1 : 1))) * ITEM_H; marcarRoda(r);
     });
+  }
+  function valorRoda(r) { var n = r.querySelectorAll('button').length; return Math.max(0, Math.min(n - 1, Math.round(r.scrollTop / ITEM_H))); }
+  function marcarRoda(r) {
+    var v = valorRoda(r);
+    r.querySelectorAll('button.on').forEach(function (b) { b.classList.remove('on'); });
+    var b = r.querySelector('button[data-v="' + v + '"]'); if (b) b.classList.add('on');
+    $(r.id === 'roda-h' ? 'hr-h' : 'hr-m').textContent = p2(v);
+  }
+  montarRoda('roda-h', 24); montarRoda('roda-m', 60);
+  function abrirHora(id) {
+    horaAlvo = id;
+    var v = $(id).value, m = /^(\d{2}):(\d{2})$/.exec(v), d = new Date();
+    var h = m ? +m[1] : d.getHours(), mi = m ? +m[2] : d.getMinutes();
+    $('h-hora').textContent = id === 'f-hini' ? 'Hora início' : 'Hora fim';
+    abrirSheet('sheet-hora');
+    ['roda-h', 'roda-m'].forEach(function (rid, i) { var r = $(rid); r.scrollTop = (i ? mi : h) * ITEM_H; marcarRoda(r); });
+    setTimeout(function () { $('hr-definir').focus(); }, 60);
+  }
+  function gravarHora(valor) {
+    var id = horaAlvo; if (!id) return;
+    $(id).value = valor; daTela(); limparErro(id); agendarSalvar(); fecharSheet();
+  }
+  ['f-hini', 'f-hfim'].forEach(function (id) {
+    $(id).addEventListener('click', function () { abrirHora(id); });
+    $(id).addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrirHora(id); } });
   });
+  $('hr-definir').addEventListener('click', function () { gravarHora(p2(valorRoda($('roda-h'))) + ':' + p2(valorRoda($('roda-m')))); });
+  $('hr-limpar').addEventListener('click', function () { gravarHora(''); });
+  $('hr-cancelar').addEventListener('click', fecharSheet);
+  $('sheet-hora').addEventListener('click', function (e) { if (e.target === this) fecharSheet(); });   // toque fora fecha
   function desenharPontos() {
     var box = $('pts'); box.innerHTML = '';
     if (!estado.pontos.length) { var v = document.createElement('p'); v.className = 'hint'; v.textContent = 'Nenhum ponto adicionado. Toque em + Adicionar ponto.'; box.appendChild(v); }
@@ -801,6 +1068,8 @@ button { font: inherit; cursor: pointer; }
   window.addEventListener('popstate', function () { ocultarSheet(); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && sheetAberto) fecharSheet(); });
   $('btn-env-close').addEventListener('click', fecharSheet);
+  $('btn-ajuda').addEventListener('click', function () { abrirSheet('panel-ajuda'); $('panel-ajuda').scrollTop = 0; $('btn-ajuda-close').focus(); });
+  $('btn-ajuda-close').addEventListener('click', fecharSheet);
 
   /* ---------- Erros ---------- */
   function erro(id, texto) {
@@ -897,6 +1166,7 @@ button { font: inherit; cursor: pointer; }
         : e.code === 3 ? 'Tempo esgotado sem sinal de GPS. Vá para um local aberto ou digite as coordenadas.'
         : 'Não foi possível obter a posição. Digite as coordenadas.';
       $('gps-out').textContent = t; aviso(t, 6000);
+      if (e.code === 1) atualizarPerm(true);   // permissão retirada: confere de novo e mostra o cartão de permissões
     }, { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 });
     gpsTimer = setTimeout(function () {
       if (watchId != null) { pararGPS(); if (melhor) aviso('Posição fixada, precisão ±' + fmt(melhor.coords.accuracy, 1) + ' m.'); }
@@ -1420,13 +1690,16 @@ button { font: inherit; cursor: pointer; }
   $('env-share2').addEventListener('click', function () { if (preparados) { var r = preparados; $('env-pronto').hidden = true; compartilhar(r); } });
 
   /* ---------- Permissões (localização e armazenamento) ---------- */
-  var permFeito = false;
+  // O resultado fica guardado no aparelho. Com tudo liberado, a consulta só se repete a cada 7 dias,
+  // quando o GPS recusa a localização ou quando o próprio sistema avisa que a permissão mudou.
+  var permFeito = false, permEstado = null, PERM_VALIDADE = 7 * 86400000;
+  function permRecente() { return !!(permEstado && permEstado.st === 'granted' && Date.now() - permEstado.ts < PERM_VALIDADE); }
   function navegadorInterno() { return /FBAN|FBAV|Instagram|Line\/|; wv\)|WhatsApp|Telegram|Messenger/i.test(navigator.userAgent); }
   function estadoPerm(nome) {
     return new Promise(function (ok) {
       try {
         if (!navigator.permissions || !navigator.permissions.query) return ok('desconhecido');
-        navigator.permissions.query({ name: nome }).then(function (r) { r.onchange = atualizarPerm; ok(r.state); }, function () { ok('desconhecido'); });
+        navigator.permissions.query({ name: nome }).then(function (r) { r.onchange = function () { atualizarPerm(true); }; ok(r.state); }, function () { ok('desconhecido'); });
       } catch (e) { ok('desconhecido'); }
     });
   }
@@ -1439,8 +1712,11 @@ button { font: inherit; cursor: pointer; }
     });
   }
   function atualizarPerm(extra) {
+    if (extra === true) extra = '';   // chamada forçada (ex.: GPS recusado): ignora o resultado guardado
+    else if (!extra && permRecente()) { $('perm-card').hidden = true; return; }
     estadoLoc().then(function (r) {
       var st = r.st, card = $('perm-card'), box = $('perm-st'), linhas = [];
+      if (!permEstado || permEstado.st !== st || st === 'granted') { permEstado = { st: st, ts: Date.now() }; dbSet('permEstado', permEstado); }
       card.hidden = (st === 'granted') || (st === 'desconhecido' && permFeito);
       if (card.hidden) return;
       if (!window.isSecureContext) linhas.push('Este endereço não é seguro (HTTPS). O GPS e o modo offline não funcionam. Abra o link oficial do app.');
@@ -1502,9 +1778,10 @@ button { font: inherit; cursor: pointer; }
   }
 
   /* ---------- Início ---------- */
-  var inicio = abrirDB().then(function () { return Promise.all([dbGet('rascunho'), dbGet('listas'), dbGet('indice'), dbGet('permOk'), dbGet('anular')]); }).then(function (res) {
+  var inicio = abrirDB().then(function () { return Promise.all([dbGet('rascunho'), dbGet('listas'), dbGet('indice'), dbGet('permOk'), dbGet('anular'), dbGet('permEstado')]); }).then(function (res) {
     var r = res[0], l = res[1];
     anulacoes = Array.isArray(res[4]) ? res[4] : [];
+    permEstado = res[5] && res[5].st ? res[5] : null;
     indice = Array.isArray(res[2]) ? res[2] : []; permFeito = !!res[3]; atualizarPerm();
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
     if (l && l.listas) {
@@ -1532,6 +1809,8 @@ button { font: inherit; cursor: pointer; }
     var antes = podeConfigurar;
     podeConfigurar = window.M3E.temNivel(info.perfil, 'relatorio', 'configurar');
     if (!podeConfigurar) CAMPOS.forEach(function (c) { $('add-' + c.lista).hidden = true; $('n-' + c.lista).value = ''; });
+    document.querySelectorAll('#panel-ajuda .so-config').forEach(function (el) { el.hidden = !podeConfigurar; });
+    $('aj-nivel').textContent = 'Seu nível: ' + (podeConfigurar ? 'Configuração (preenche e mantém as listas)' : 'Preenchimento') + '. Toque em um assunto para abrir.';
     if (antes !== podeConfigurar) montarSelects();
   }
   // Item incluído no app vai para a fila "listas_pendentes"; o script da planilha o grava na planilha

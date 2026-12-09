@@ -4,7 +4,7 @@
 (function () {
   'use strict';
   var M3E = window.M3E = window.M3E || {};
-  M3E.versao = '24';
+  M3E.versao = '25';
 
   var cfg = window.M3E_FIREBASE || {};
   M3E.configurado = !!(cfg.apiKey && cfg.projectId && window.firebase);
@@ -124,10 +124,13 @@
       });
     });
   }
-  var acessoMarcado = false;
+  // "Último acesso" no cadastro: no máximo uma gravação a cada 6 horas por aparelho (antes era a cada página aberta).
+  var acessoMarcado = false, INTERVALO_ACESSO = 6 * 3600000;
   function marcarAcesso(user) {
     if (acessoMarcado || !navigator.onLine) return;
     acessoMarcado = true;
+    var k = 'm3e-acesso:' + user.uid;
+    try { if (Date.now() - (+localStorage.getItem(k) || 0) < INTERVALO_ACESSO) return; localStorage.setItem(k, String(Date.now())); } catch (e) {}
     db.collection('usuarios').doc(user.uid).update({
       nome: user.displayName || '', foto: user.photoURL || '',
       ultimoAcesso: firebase.firestore.FieldValue.serverTimestamp()
@@ -142,9 +145,17 @@
     var pararAuth = auth.onAuthStateChanged(function (user) {
       if (pararPerfil) { pararPerfil(); pararPerfil = null; }
       if (!user) { cb({ fase: 'deslogado' }); return; }
-      cb({ fase: 'carregando', user: user });
       var ref = db.collection('usuarios').doc(user.uid);
       var iniciou = false;
+      function faseDe(p) { return p.status === 'ativo' ? 'ativo' : (p.status === 'bloqueado' ? 'bloqueado' : 'pendente'); }
+      // Já entrou antes neste aparelho: abre na hora com o perfil guardado e confere com o servidor em
+      // segundo plano (a escuta abaixo). Se o acesso tiver mudado, a página se ajusta ou volta ao início.
+      var guardado = lerPerfil(user.uid);
+      if (guardado) {
+        cb({ fase: faseDe(guardado), user: user, perfil: guardado });
+      } else {
+        cb({ fase: 'carregando', user: user });
+      }
       function escutar() {
         iniciou = true;
         pararPerfil = ref.onSnapshot(function (s) {
@@ -159,6 +170,7 @@
           else cb({ fase: 'erro', user: user, erro: M3E.mensagemErro(e) });
         });
       }
+      if (guardado) { escutar(); return; }   // o cadastro já existe: dispensa a consulta extra
       garantirCadastro(user).then(escutar, function (e) {
         // Sem internet: segue com o que estiver guardado no aparelho.
         var c = lerPerfil(user.uid);
