@@ -357,7 +357,7 @@ button { font: inherit; cursor: pointer; }
     <button id="btn-clear" class="btn danger" type="button">Limpar dados deste ponto</button>
   </section>
 
-  <div class="foot"><span id="saved">Rascunho salvo automaticamente neste aparelho.</span><span>Versão 18</span></div>
+  <div class="foot"><span id="saved">Rascunho salvo automaticamente neste aparelho.</span><span>Versão 19</span></div>
 </main>
 
 <div class="bar">
@@ -393,6 +393,11 @@ button { font: inherit; cursor: pointer; }
       </div>
       <div id="env-lista" class="rels"></div>
       <p id="env-vazio" hidden>Nenhum relatório para enviar. Preencha um relatório e toque em Salvar.</p>
+    </section>
+    <section class="card" aria-labelledby="h-env-d">
+      <h2 id="h-env-d">Drive da M3E</h2>
+      <p id="drive-status" role="status" aria-live="polite">Os relatórios salvos vão sozinhos para o Drive quando há internet.</p>
+      <button id="drive-agora" class="btn" type="button">Enviar ao Drive agora</button>
     </section>
     <section class="card" aria-labelledby="h-env-f">
       <h2 id="h-env-f">Formato do envio</h2>
@@ -1440,11 +1445,21 @@ button { font: inherit; cursor: pointer; }
     if (!URL_PLANILHA || !navigator.onLine) return Promise.reject(new Error('offline'));
     var u = window.M3E.auth && window.M3E.auth.currentUser;
     if (!u) return Promise.reject(new Error('sem login'));
+    var ctl = window.AbortController ? new AbortController() : null, tempo = null;
     return u.getIdToken().then(function (token) {
       dados.token = token;
+      if (ctl) tempo = setTimeout(function () { ctl.abort(); }, 120000);   // não deixa um envio travado para sempre
       // text/plain evita a checagem prévia de CORS; o script lê o JSON do corpo.
-      return fetch(URL_PLANILHA, { method: 'POST', body: JSON.stringify(dados), redirect: 'follow' });
-    }).then(function (r) { return r.json(); }).then(function (j) {
+      return fetch(URL_PLANILHA, { method: 'POST', body: JSON.stringify(dados), redirect: 'follow', signal: ctl ? ctl.signal : undefined });
+    }).then(function (r) {
+      clearTimeout(tempo);
+      return r.text().then(function (t) {
+        try { return JSON.parse(t); } catch (e) { throw new Error('resposta inesperada do Google (HTTP ' + r.status + ')'); }
+      });
+    }, function (e) {
+      clearTimeout(tempo);
+      throw new Error(e && e.name === 'AbortError' ? 'o Google demorou demais para responder' : 'sem conexão com o Google (' + ((e && e.message) || 'falha') + ')');
+    }).then(function (j) {
       if (!j || !j.ok) throw new Error((j && j.erro) || 'resposta inválida');
       return j;
     });
@@ -1459,18 +1474,36 @@ button { font: inherit; cursor: pointer; }
   // quando há internet. Editar e salvar de novo substitui o PDF no Drive.
   var sincronizando = false, erroDrive = '', erroAvisado = '';
   function pendentesDrive() { return indice.filter(function (m) { return !m.drive || m.drive < m.salvoEm; }); }
-  function sincronizarDrive() {
-    if (sincronizando || !URL_PLANILHA || !navigator.onLine || !usuario || !window.jspdf || !LOGO) return;
+  function statusDrive(t) { var el = $('drive-status'); if (el) el.textContent = t; }
+  function motivoParado() {
+    if (sincronizando) return 'Envio ao Drive em andamento…';
+    if (!navigator.onLine) return 'Sem internet: o envio ao Drive fica para quando a conexão voltar.';
+    if (!usuario || !(window.M3E.auth && window.M3E.auth.currentUser)) return 'Login ainda não confirmado. Feche e abra o app com internet.';
+    if (!window.jspdf) return 'Biblioteca de PDF não carregada. Abra o app com internet uma vez.';
+    if (!LOGO) return 'Logo do relatório ainda não carregado. Tente de novo em instantes.';
+    return '';
+  }
+  function sincronizarDrive(manual) {
+    manual = manual === true;
+    var motivo = motivoParado();
+    if (motivo) { statusDrive(motivo); if (manual) aviso(motivo, 6000); return; }
     var fila = pendentesDrive().slice().reverse();   // do mais antigo ao mais recente
-    if (!fila.length) return;
+    if (!fila.length) {
+      statusDrive('Todos os relatórios salvos já estão no Drive.');
+      if (manual) aviso('Todos os relatórios salvos já estão no Drive.', 4000);
+      return;
+    }
     sincronizando = true;
-    var enviados = 0;
+    erroDrive = ''; if (manual) erroAvisado = '';
+    var enviados = 0, total = fila.length;
+    statusDrive('Enviando ' + total + (total === 1 ? ' relatório' : ' relatórios') + ' ao Drive…');
     function proximo() {
       if (!fila.length || !navigator.onLine) { return fim(); }
       var m = fila.shift();
       dbGet('r:' + m.id).then(function (r) {
         if (!r) return null;
-        var pdf = montarPDF(r).output('blob');
+        var pdf;
+        try { pdf = montarPDF(r).output('blob'); } catch (e) { throw new Error('falha ao gerar o PDF (' + ((e && e.message) || e) + ')'); }
         return blobBase64(pdf).then(function (b64) {
           return chamarPlanilha({
             acao: 'relatorio', id: r.id, proj: r.proj, data: r.data, nome: limpaItem(r.nome),
@@ -1486,8 +1519,11 @@ button { font: inherit; cursor: pointer; }
     function fim() {
       sincronizando = false; atualizarBotoes();
       if (!$('panel-env').hidden) renderEnvio();
+      var falta = pendentesDrive().length;
+      statusDrive(erroDrive ? 'Último envio ao Drive falhou: ' + erroDrive + '.' + (falta ? ' Faltam ' + falta + '.' : '')
+        : falta ? 'Faltam ' + falta + ' relatório(s) para o Drive.' : 'Todos os relatórios salvos já estão no Drive.');
       if (enviados) aviso(enviados + (enviados === 1 ? ' relatório enviado' : ' relatórios enviados') + ' ao Drive da M3E.', 4000);
-      else if (erroDrive && erroDrive !== erroAvisado) {   // mostra cada erro novo uma vez; o app tenta de novo sozinho
+      if (erroDrive && erroDrive !== erroAvisado) {   // mostra cada erro novo uma vez; o app tenta de novo sozinho
         erroAvisado = erroDrive;
         aviso('Não foi possível enviar ao Drive: ' + erroDrive + '. O app tenta de novo sozinho.', 8000);
       }
@@ -1495,6 +1531,7 @@ button { font: inherit; cursor: pointer; }
     }
     proximo();
   }
+  $('drive-agora').addEventListener('click', function () { sincronizarDrive(true); });
   window.addEventListener('online', function () { setTimeout(sincronizarDrive, 2000); });
   setInterval(sincronizarDrive, 120000);
   window.M3E.exigirModulo('relatorio').then(function (info) {
