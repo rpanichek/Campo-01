@@ -74,6 +74,9 @@ header.top .grow { flex: 1; min-width: 0; }
 .addrow input { flex: 1 1 100%; }
 .addrow .btn { flex: 1; }
 .btn.sm { min-height: 44px; padding: 0 14px; }
+.estatico input[type=time] { width: 100%; box-sizing: border-box; font-size: 1.25rem; font-weight: 700; text-align: center; min-height: 52px; }
+.estatico .agora { width: 100%; margin-top: 8px; }
+.estatico .hint { margin: 8px 0 0; }
 .panel { position: fixed; inset: 0; z-index: 20; background: var(--bg); overflow-y: auto; padding-inline: 16px; padding-bottom: calc(32px + env(safe-area-inset-bottom, 0px)); }
 .panel .ph { position: sticky; top: 0; z-index: 1; background: #2D4388; color: #fff; margin-inline: -16px; padding: calc(14px + env(safe-area-inset-top, 0px)) 16px 14px; }
 .panel .ph .in { max-width: 640px; margin-inline: auto; display: flex; align-items: center; gap: 12px; }
@@ -238,6 +241,33 @@ button { font: inherit; cursor: pointer; }
       </div>
       <div class="msg" data-for="f-tipo"></div>
     </div>
+    <div class="fld">
+      <label class="lbl" for="f-coleta">Tipo de coleta</label>
+      <select id="f-coleta"></select>
+      <div class="addrow" id="add-coletas" hidden>
+        <input type="text" id="n-coletas" placeholder="Digite o novo item" autocomplete="off" aria-label="Novo item de Tipo de coleta">
+        <button type="button" class="btn primary sm" data-add="coletas">Adicionar</button>
+        <button type="button" class="btn sm" data-cancel="coletas">Cancelar</button>
+      </div>
+      <div class="msg" data-for="f-coleta"></div>
+    </div>
+    <div class="fld estatico" id="wrap-estatico" hidden>
+      <div class="row">
+        <div>
+          <label class="lbl" for="f-hini">Hora início</label>
+          <input id="f-hini" type="time" step="60">
+          <button type="button" class="btn sm agora" data-agora="f-hini">Agora</button>
+          <div class="msg" data-for="f-hini"></div>
+        </div>
+        <div>
+          <label class="lbl" for="f-hfim">Hora fim</label>
+          <input id="f-hfim" type="time" step="60">
+          <button type="button" class="btn sm agora" data-agora="f-hfim">Agora</button>
+          <div class="msg" data-for="f-hfim"></div>
+        </div>
+      </div>
+      <p class="hint" id="dur-estatico" aria-live="polite"></p>
+    </div>
     <div>
       <label class="lbl" for="f-data">Data</label>
       <input id="f-data" type="date" readonly aria-readonly="true" tabindex="-1" title="Preenchida automaticamente com a data de hoje">
@@ -355,11 +385,11 @@ button { font: inherit; cursor: pointer; }
       <button class="btn primary" type="button" data-acao="salvar">Salvar relatório</button>
       <button id="btn-new" class="btn" type="button" disabled>Novo relatório</button>
     </div>
-    <p class="hint">O botão Novo relatório só é liberado depois de salvar. O novo já vem com projeto, técnico de campo, tipo de levantamento e equipamento do anterior; o restante fica em branco.</p>
+    <p class="hint">O botão Novo relatório só é liberado depois de salvar. O novo já vem com projeto, técnico de campo, tipo de levantamento, tipo de coleta e equipamento do anterior; o restante fica em branco.</p>
     <button id="btn-clear" class="btn danger" type="button">Limpar dados deste ponto</button>
   </section>
 
-  <div class="foot"><span id="saved">O rascunho é guardado automaticamente neste aparelho.</span><span>Versão 23</span></div>
+  <div class="foot"><span id="saved">O rascunho é guardado automaticamente neste aparelho.</span><span>Versão 24</span></div>
 </main>
 
 <div class="bar">
@@ -443,6 +473,7 @@ button { font: inherit; cursor: pointer; }
     manter = manter || {};
     return {
       proj: manter.proj || '', nome: manter.nome || '', tipo: manter.tipo || '', data: hojeISO(),
+      coleta: manter.coleta || '', horaIni: '', horaFim: '',
       vert: '', lat: '', lon: '', acc: null, alt: null, gpsHora: null, gpsFonte: '',
       equip: manter.equip || '', altAnt: '', tipoAlt: '', obs: '', fotos: [],
       drenTipo: '', drenOutro: '', cotaFundo: '', diamTubo: '', pontos: [],
@@ -516,14 +547,16 @@ button { font: inherit; cursor: pointer; }
     projetos: ['1198 - 7 Ativos - Ecorodovias-Quadrante', '1206 - Via Costeira e Via Sul - MOTIVA', '1208 - Linhas 11 12 13 - Trivia Trens'],
     colaboradores: ['Anderson Torres da Silva Buscariolo', 'Evaldo Moreira de Freitas', 'Johnny Silva do Advento', 'Julius Vinicius de Souza Braz', 'Marllus Santos da Silva', 'Sidney Teixeira Rosa Júnior'],
     tipos: ['Ponto de Controle', 'Marcos Geodésicos', 'Drenagem', 'Base Drone', 'Base RTK'],
-    equipamentos: ['Emlid R2', 'CHC i73', 'Geomax Zenith 16']
+    equipamentos: ['Emlid R2', 'CHC i73', 'Geomax Zenith 16'],
+    coletas: ['Estático', 'RTK Local', 'RTK NTRIP']
   };
-  var NOMES = { projetos: 'Projetos', colaboradores: 'Técnicos de Campo', tipos: 'Tipos de levantamento', equipamentos: 'Equipamentos' };
-  var ROTULOS = { projetos: 'Projeto', colaboradores: 'Técnico de Campo', tipos: 'Tipo de levantamento', equipamentos: 'Equipamento' };
+  var NOMES = { projetos: 'Projetos', colaboradores: 'Técnicos de Campo', tipos: 'Tipos de levantamento', equipamentos: 'Equipamentos', coletas: 'Tipos de coleta' };
+  var ROTULOS = { projetos: 'Projeto', colaboradores: 'Técnico de Campo', tipos: 'Tipo de levantamento', equipamentos: 'Equipamento', coletas: 'Tipo de coleta' };
   var CAMPOS = [
     { lista: 'projetos', id: 'f-proj', est: 'proj' },
     { lista: 'colaboradores', id: 'f-nome', est: 'nome' },
     { lista: 'tipos', id: 'f-tipo', est: 'tipo' },
+    { lista: 'coletas', id: 'f-coleta', est: 'coleta' },
     { lista: 'equipamentos', id: 'f-equip', est: 'equip' }
   ];
   var CORRECOES = { 'Marcos Geodéciso': 'Marcos Geodésicos', 'Emelid -1': 'Emlid -1', 'Emelid -2': 'Emlid -2', 'Emelid R2': 'Emlid R2' };
@@ -532,7 +565,7 @@ button { font: inherit; cursor: pointer; }
   var listas = copiarListas(LISTAS_PADRAO), metaListas = null;
   // Itens incluídos neste aparelho por "+ Adicionar novo item", guardados à parte para não sumirem
   // quando chega uma versão nova das listas da planilha Google.
-  var extras = { projetos: [], colaboradores: [], tipos: [], equipamentos: [] };
+  var extras = { projetos: [], colaboradores: [], tipos: [], equipamentos: [], coletas: [] };
   function salvarListas() { return dbSet('listas', { listas: listas, meta: metaListas, extras: extras, removidos: removidos }); }
   function limpaItem(t) { return String(t == null ? '' : t).replace(/\s+/g, ' ').trim(); }
   function normaliza(t) { return limpaItem(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
@@ -545,7 +578,7 @@ button { font: inherit; cursor: pointer; }
     return out;
   }
   // Itens removidos neste aparelho, escondidos até a planilha confirmar a remoção.
-  var removidos = { projetos: [], colaboradores: [], tipos: [], equipamentos: [] };
+  var removidos = { projetos: [], colaboradores: [], tipos: [], equipamentos: [], coletas: [] };
   // O <select> fica oculto e guarda o valor; na tela aparece um botão que abre a lista com pesquisa.
   function montarSelect(c) {
     var sel = $(c.id), atual = estado[c.est] || '', itens = listas[c.lista].slice();
@@ -573,6 +606,27 @@ button { font: inherit; cursor: pointer; }
     $('card-dren').hidden = !ehDren(estado.tipo);
     $('wrap-dren-outro').hidden = $('f-dren').value !== 'Outro';
   }
+  /* ---------- Coleta estática (hora início e fim) ---------- */
+  function ehEstatico(coleta) { return normaliza(coleta).indexOf('estatic') >= 0; }
+  function minutos(h) { var m = /^(\d{2}):(\d{2})/.exec(h || ''); return m ? +m[1] * 60 + +m[2] : NaN; }
+  function duracao(r) {
+    var d = minutos(r.horaFim) - minutos(r.horaIni);
+    if (isNaN(d) || d <= 0) return '';
+    return (d >= 60 ? Math.floor(d / 60) + ' h' + (d % 60 ? ' ' : '') : '') + (d % 60 ? d % 60 + ' min' : '');
+  }
+  function mostrarEstatico() {
+    var est = ehEstatico(estado.coleta);
+    $('wrap-estatico').hidden = !est;
+    var d = duracao(estado);
+    $('dur-estatico').textContent = d ? 'Duração da sessão: ' + d + '.' : 'Toque no campo para escolher a hora ou em Agora para usar a hora atual.';
+  }
+  document.querySelectorAll('[data-agora]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var id = b.getAttribute('data-agora'), d = new Date(), p = function (n) { return String(n).padStart(2, '0'); };
+      $(id).value = p(d.getHours()) + ':' + p(d.getMinutes());
+      daTela(); limparErro(id); agendarSalvar();
+    });
+  });
   function desenharPontos() {
     var box = $('pts'); box.innerHTML = '';
     if (!estado.pontos.length) { var v = document.createElement('p'); v.className = 'hint'; v.textContent = 'Nenhum ponto adicionado. Toque em + Adicionar ponto.'; box.appendChild(v); }
@@ -597,6 +651,7 @@ button { font: inherit; cursor: pointer; }
   /* ---------- Formulário <-> estado ---------- */
   function paraTela() {
     montarSelects(); montarDren(); $('f-data').value = estado.data;
+    $('f-hini').value = estado.horaIni || ''; $('f-hfim').value = estado.horaFim || '';
     $('f-dren-outro').value = estado.drenOutro || ''; $('f-cota').value = estado.cotaFundo || ''; $('f-diam').value = estado.diamTubo || ''; desenharPontos();
     $('f-lat').value = estado.lat; $('f-lon').value = estado.lon;
     $('f-vert').value = estado.vert || ''; $('f-alt').value = estado.altAnt; $('f-obs').value = estado.obs;
@@ -605,13 +660,14 @@ button { font: inherit; cursor: pointer; }
   }
   function daTela() {
     estado.data = $('f-data').value;
+    estado.horaIni = $('f-hini').value; estado.horaFim = $('f-hfim').value;
     estado.lat = $('f-lat').value; estado.lon = $('f-lon').value;
     estado.drenTipo = $('f-dren').value; estado.drenOutro = $('f-dren-outro').value; estado.cotaFundo = $('f-cota').value; estado.diamTubo = $('f-diam').value;
     estado.vert = $('f-vert').value; estado.altAnt = $('f-alt').value; estado.obs = $('f-obs').value;
     CAMPOS.forEach(function (c) { var v = $(c.id).value; if (v !== '__novo__') estado[c.est] = v; });
     var r = document.querySelector('input[name=tipoalt]:checked'); estado.tipoAlt = r ? r.value : '';
   }
-  ['f-data', 'f-vert', 'f-alt', 'f-obs', 'f-dren', 'f-dren-outro', 'f-cota', 'f-diam'].forEach(function (id) {
+  ['f-data', 'f-hini', 'f-hfim', 'f-vert', 'f-alt', 'f-obs', 'f-dren', 'f-dren-outro', 'f-cota', 'f-diam'].forEach(function (id) {
     $(id).addEventListener('input', function () { daTela(); limparErro(id); agendarSalvar(); });
     $(id).addEventListener('change', function () { daTela(); limparErro(id); agendarSalvar(); });
   });
@@ -906,6 +962,13 @@ button { font: inherit; cursor: pointer; }
     if (!r.proj) f.push(['f-proj', 'Selecione o projeto.']);
     if (!String(r.nome).trim()) f.push(['f-nome', 'Selecione o técnico de campo.']);
     if (!r.tipo) f.push(['f-tipo', 'Selecione o tipo de levantamento.']);
+    if (!r.coleta) f.push(['f-coleta', 'Selecione o tipo de coleta.']);
+    if (ehEstatico(r.coleta)) {
+      var hi = minutos(r.horaIni), hf = minutos(r.horaFim);
+      if (isNaN(hi)) f.push(['f-hini', 'Informe a hora de início.']);
+      if (isNaN(hf)) f.push(['f-hfim', 'Informe a hora de fim.']);
+      else if (!isNaN(hi) && hf <= hi) f.push(['f-hfim', 'A hora fim deve ser depois da hora início.']);
+    }
     if (!r.data) f.push(['f-data', 'Informe a data.']);
     if (!String(r.vert || '').trim()) f.push(['f-vert', 'Informe o nome do vértice.']);
     var la = num(r.lat), lo = num(r.lon);
@@ -998,6 +1061,14 @@ button { font: inherit; cursor: pointer; }
     y += h0 + 4;
     var h1 = Math.max(campo(M, y, colW, 'Tipo de levantamento', estado.tipo), campo(M + colW, y, colW, 'Equipamento', estado.equip.trim()));
     y += h1 + 4;
+    if (estado.coleta) {   // relatórios antigos não têm tipo de coleta
+      var hc = campo(M, y, colW, 'Tipo de coleta', estado.coleta);
+      if (ehEstatico(estado.coleta)) {
+        var dur = duracao(estado);
+        hc = Math.max(hc, campo(M + colW, y, colW, 'Sessão estática', (estado.horaIni || '-') + ' às ' + (estado.horaFim || '-') + (dur ? '  (' + dur + ')' : '')));
+      }
+      y += hc + 4;
+    }
     var c3 = CW / 3;
     var h2 = Math.max(
       campo(M, y, c3 * 1.3, 'Nome do vértice', estado.vert || '-'),
@@ -1121,7 +1192,7 @@ button { font: inherit; cursor: pointer; }
   function hhmm(ts) { var d = new Date(ts), p = function (n) { return String(n).padStart(2, '0'); }; return p(d.getHours()) + ':' + p(d.getMinutes()); }
   function salvoELimpo() { return !!estado.id && !estado.sujo; }
   function atualizarBotoes() {
-    mostrarDren();
+    mostrarDren(); mostrarEstatico();
     var salvo = salvoELimpo(), st = $('status-rel');
     document.querySelectorAll('[data-acao="salvar"]').forEach(function (b) {
       b.textContent = salvando ? 'Salvando…' : !estado.id ? 'Salvar relatório' : (estado.sujo ? 'Salvar alterações' : 'Relatório salvo');
@@ -1169,7 +1240,7 @@ button { font: inherit; cursor: pointer; }
   }
   document.querySelectorAll('[data-acao="salvar"]').forEach(function (b) { b.addEventListener('click', salvarRelatorio); });
 
-  function manterDoAnterior() { return { proj: estado.proj, nome: estado.nome, tipo: estado.tipo, equip: estado.equip }; }
+  function manterDoAnterior() { return { proj: estado.proj, nome: estado.nome, tipo: estado.tipo, coleta: estado.coleta, equip: estado.equip }; }
   $('btn-new').addEventListener('click', function () {
     if (!salvoELimpo()) { aviso('Salve o relatório atual antes de iniciar um novo.'); return; }
     pararGPS();
