@@ -84,11 +84,6 @@ header.top .grow { flex: 1; min-width: 0; }
 .panel p { margin: 0; font-size: .85rem; color: var(--muted); }
 .opt { display: flex; align-items: center; gap: 10px; min-height: 40px; font-size: .9rem; }
 .opt input { width: 20px; height: 20px; accent-color: var(--teal); }
-.resumo { font-size: .85rem; background: var(--field); border: 1.5px dashed var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 4px; }
-.resumo.bad { border-color: var(--danger); color: var(--danger); }
-.chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.chip2 { display: inline-flex; align-items: center; background: var(--field); border: 1px solid var(--line); border-radius: 99px; padding: 4px 12px; font-size: .85rem; }
-.chip2 button { border: 0; background: transparent; color: var(--muted); width: 30px; height: 30px; border-radius: 50%; font-size: 1.05rem; line-height: 1; }
 main { max-width: 640px; margin-inline: auto; padding-block: 16px; display: grid; gap: 14px; }
 section.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: grid; gap: 14px; }
 section.card > h2 { margin: 0; font-size: .75rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
@@ -198,7 +193,6 @@ button { font: inherit; cursor: pointer; }
     </div>
     <button id="btn-install" type="button" hidden>Instalar</button>
     <a id="btn-inicio" class="hbtn" href="index.html" style="text-decoration:none">Início</a>
-    <button id="btn-menu" class="hbtn" type="button" aria-haspopup="dialog" hidden>Listas</button>
     <span id="net" class="chip">Online</span>
   </div>
 </header>
@@ -363,44 +357,13 @@ button { font: inherit; cursor: pointer; }
     <button id="btn-clear" class="btn danger" type="button">Limpar dados deste ponto</button>
   </section>
 
-  <div class="foot"><span id="saved">Rascunho salvo automaticamente neste aparelho.</span><span>Versão 17</span></div>
+  <div class="foot"><span id="saved">Rascunho salvo automaticamente neste aparelho.</span><span>Versão 18</span></div>
 </main>
 
 <div class="bar">
   <div class="in">
     <button class="btn primary" type="button" data-acao="salvar">Salvar relatório</button>
     <button id="btn-send" class="btn" type="button">Enviar</button>
-  </div>
-</div>
-<div id="panel" class="panel" role="dialog" aria-modal="true" aria-labelledby="h-panel" hidden>
-  <div class="ph"><div class="in">
-    <h2 id="h-panel">Listas de opções</h2>
-    <button id="btn-panel-close" class="hbtn" type="button">Fechar</button>
-  </div></div>
-  <div class="pb">
-    <section class="card" aria-labelledby="h-imp">
-      <h2 id="h-imp">Importar planilha</h2>
-      <p>Use uma planilha (.xlsx ou .csv) com uma coluna para cada lista. Cabeçalhos aceitos: Projeto, Técnico de Campo (ou Colaborador), Tipo de Levantamento e Equipamento. Colunas ausentes mantêm a lista atual.</p>
-      <div role="radiogroup" aria-label="Modo de importação">
-        <label class="opt"><input type="radio" name="modo-imp" value="substituir" checked> Substituir as listas pelo conteúdo da planilha</label>
-        <label class="opt"><input type="radio" name="modo-imp" value="somar"> Somar à lista atual, sem repetir</label>
-      </div>
-      <button id="btn-imp" class="btn primary" type="button">Escolher planilha</button>
-      <input id="in-xlsx" type="file" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" hidden>
-      <div id="resumo" class="resumo" hidden></div>
-      <button id="btn-aplicar" class="btn primary" type="button" hidden>Aplicar listas</button>
-      <div id="meta-imp" class="hint"></div>
-    </section>
-    <section class="card" aria-labelledby="h-exp">
-      <h2 id="h-exp">Exportar</h2>
-      <p>Baixa as listas atuais, com os itens adicionados no aparelho, no mesmo formato da importação. Envie ao responsável para atualizar a planilha mestre.</p>
-      <button id="btn-exp" class="btn" type="button">Baixar listas (.xlsx)</button>
-    </section>
-    <section class="card" aria-labelledby="h-atu">
-      <h2 id="h-atu">Listas atuais</h2>
-      <p>Somente consulta. Para incluir ou remover itens, toque no próprio campo do relatório: a lista abre com pesquisa, "+ Adicionar novo item" e o botão Remover.</p>
-      <div id="listas-atuais" style="display:grid;gap:16px"></div>
-    </section>
   </div>
 </div>
 <div id="picker" class="panel" role="dialog" aria-modal="true" aria-labelledby="h-pick" hidden>
@@ -451,7 +414,6 @@ button { font: inherit; cursor: pointer; }
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="jspdf.umd.min.js"></script>
-<script src="xlsx.mini.min.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
@@ -757,27 +719,6 @@ button { font: inherit; cursor: pointer; }
   });
   $('btn-pick-close').addEventListener('click', fecharSheet);
 
-  /* ---------- Painel de listas: importar, exportar, remover ---------- */
-  function renderPainel() {
-    var box = $('listas-atuais'); box.innerHTML = '';
-    CAMPOS.forEach(function (c) {
-      var g = document.createElement('div'), h = document.createElement('h3'), ch = document.createElement('div');
-      g.style.cssText = 'display:grid;gap:8px'; ch.className = 'chips';
-      h.textContent = NOMES[c.lista] + ' (' + listas[c.lista].length + ')';
-      if (!listas[c.lista].length) { var v = document.createElement('p'); v.textContent = 'Lista vazia.'; ch.appendChild(v); }
-      listas[c.lista].forEach(function (item) {
-        var sp = document.createElement('span');
-        sp.className = 'chip2'; sp.appendChild(document.createTextNode(item));
-        ch.appendChild(sp);
-      });
-      g.appendChild(h); g.appendChild(ch); box.appendChild(g);
-    });
-    $('meta-imp').textContent = metaListas && metaListas.origem === 'planilha'
-      ? 'Listas sincronizadas com a planilha Google (atualizada em ' + dataHoraBR(metaListas.quando) + '). Uma importação manual vale até a próxima atualização da planilha.'
-      : metaListas && metaListas.arquivo
-        ? 'Última importação: ' + metaListas.arquivo + ' em ' + dataHoraBR(metaListas.quando) + '.'
-        : 'Listas iniciais vindas da planilha de base. Nenhuma importação feita neste aparelho.';
-  }
   var sheetAberto = null, focoAntes = null;
   function abrirSheet(id) {
     focoAntes = document.activeElement; $(id).hidden = false; document.body.style.overflow = 'hidden'; sheetAberto = id;
@@ -791,98 +732,7 @@ button { font: inherit; cursor: pointer; }
   function fecharSheet() { if (history.state && history.state.sheet) history.back(); else ocultarSheet(); }
   window.addEventListener('popstate', function () { ocultarSheet(); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && sheetAberto) fecharSheet(); });
-  $('btn-menu').addEventListener('click', function () { if (!podeConfigurar) return; renderPainel(); abrirSheet('panel'); $('btn-panel-close').focus(); });
-  $('btn-panel-close').addEventListener('click', fecharSheet);
   $('btn-env-close').addEventListener('click', fecharSheet);
-
-  var importacao = null;
-  function chaveDoCabecalho(t) {
-    t = normaliza(t);
-    if (t.indexOf('projeto') === 0) return 'projetos';
-    if (t.indexOf('colaborador') === 0 || t.indexOf('tecnico') === 0) return 'colaboradores';
-    if (t.indexOf('tipo') === 0) return 'tipos';
-    if (t.indexOf('equip') === 0) return 'equipamentos';
-    return null;
-  }
-  function extrair(linhas) {
-    for (var h = 0; h < Math.min(linhas.length, 5); h++) {
-      var mapa = {}, n = 0;
-      linhas[h].forEach(function (cel, col) { var k = chaveDoCabecalho(cel); if (k && mapa[k] === undefined) { mapa[k] = col; n++; } });
-      if (!n) continue;
-      var out = {};
-      Object.keys(mapa).forEach(function (k) {
-        var vals = [];
-        for (var i = h + 1; i < linhas.length; i++) vals.push(linhas[i][mapa[k]]);
-        vals = unir([], vals).map(corrige);
-        if (vals.length) out[k] = vals;
-      });
-      return Object.keys(out).length ? out : null;
-    }
-    return null;
-  }
-  function lerPlanilha(file) {
-    return new Promise(function (ok, fail) {
-      if (!window.XLSX) { fail(new Error('Biblioteca de planilhas não carregada. Abra o app com internet uma vez.')); return; }
-      var fr = new FileReader();
-      fr.onerror = function () { fail(new Error('Não foi possível abrir o arquivo.')); };
-      fr.onload = function () {
-        var wb, achou = null;
-        try {
-          wb = XLSX.read(fr.result, { type: 'array' });
-          wb.SheetNames.forEach(function (nome) {
-            if (achou) return;
-            achou = extrair(XLSX.utils.sheet_to_json(wb.Sheets[nome], { header: 1, raw: false, defval: '' }));
-          });
-        } catch (e) { fail(new Error('Arquivo de planilha inválido.')); return; }
-        if (!achou) { fail(new Error('Não encontrei colunas com os cabeçalhos Projeto, Técnico de Campo, Tipo de Levantamento ou Equipamento, com itens abaixo.')); return; }
-        ok({ arquivo: file.name, dados: achou });
-      };
-      fr.readAsArrayBuffer(file);
-    });
-  }
-  function mostrarResumo(msgErro) {
-    var r = $('resumo'), b = $('btn-aplicar'); r.hidden = false; r.innerHTML = '';
-    if (msgErro) { r.className = 'resumo bad'; r.textContent = msgErro; b.hidden = true; return; }
-    r.className = 'resumo';
-    var t = document.createElement('strong'); t.textContent = 'Planilha: ' + importacao.arquivo; r.appendChild(t);
-    CAMPOS.forEach(function (c) {
-      var d = document.createElement('div'), novo = importacao.dados[c.lista];
-      d.textContent = NOMES[c.lista] + ': ' + (novo ? novo.length + ' itens na planilha (hoje: ' + listas[c.lista].length + ')' : 'coluna não encontrada, lista mantida');
-      r.appendChild(d);
-    });
-    b.hidden = false;
-  }
-  $('btn-imp').addEventListener('click', function () { $('in-xlsx').click(); });
-  $('in-xlsx').addEventListener('change', function (e) {
-    var f = e.target.files && e.target.files[0]; e.target.value = '';
-    if (!f) return;
-    lerPlanilha(f).then(function (res) { importacao = res; mostrarResumo(); })
-      .catch(function (err) { importacao = null; mostrarResumo(err.message); });
-  });
-  $('btn-aplicar').addEventListener('click', function () {
-    if (!importacao) return;
-    var modo = document.querySelector('input[name=modo-imp]:checked').value;
-    CAMPOS.forEach(function (c) {
-      var novo = importacao.dados[c.lista]; if (!novo) return;
-      listas[c.lista] = modo === 'somar' ? unir(listas[c.lista], novo) : novo.slice();
-    });
-    metaListas = { arquivo: importacao.arquivo, quando: Date.now() };
-    salvarListas(); montarSelects(); renderPainel();
-    $('resumo').hidden = true; $('btn-aplicar').hidden = true; importacao = null;
-    aviso('Listas atualizadas.');
-  });
-  $('btn-exp').addEventListener('click', function () {
-    if (!window.XLSX) { aviso('Biblioteca de planilhas não carregada.'); return; }
-    var n = 0, aoa = [['Projeto', 'Técnico de Campo', 'Tipo de Levantamento', 'Equipamento']];
-    CAMPOS.forEach(function (c) { n = Math.max(n, listas[c.lista].length); });
-    for (var i = 0; i < n; i++) aoa.push(CAMPOS.map(function (c) { return listas[c.lista][i] || ''; }));
-    var ws = XLSX.utils.aoa_to_sheet(aoa), wb = XLSX.utils.book_new();
-    ws['!cols'] = [{ wch: 26 }, { wch: 26 }, { wch: 28 }, { wch: 26 }];
-    XLSX.utils.book_append_sheet(wb, ws, 'Listas');
-    var arr = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
-    var f = new File([arr], 'Listas_APP_Campo.xlsx', { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-    baixar(f); aviso('Planilha de listas salva em Downloads.');
-  });
 
   /* ---------- Erros ---------- */
   function erro(id, texto) {
@@ -1560,15 +1410,13 @@ button { font: inherit; cursor: pointer; }
   });
 
   /* ---------- Acesso (login Google e nível no módulo) ---------- */
-  // Preenchimento: usa o relatório. Configuração: também acessa o painel Listas (importar/exportar).
+  // Preenchimento: usa o relatório. As listas vêm da planilha Google "Listas - Relatório de Campo".
   // Configuração (ou administrador): também inclui itens nas listas.
   var podeConfigurar = false, usuario = null;
   function aplicarNivel(info) {
     usuario = info.user;
     var antes = podeConfigurar;
     podeConfigurar = window.M3E.temNivel(info.perfil, 'relatorio', 'configurar');
-    $('btn-menu').hidden = !podeConfigurar;
-    if (!podeConfigurar && !$('panel').hidden) { $('panel').hidden = true; document.body.style.overflow = ''; }
     if (!podeConfigurar) CAMPOS.forEach(function (c) { $('add-' + c.lista).hidden = true; $('n-' + c.lista).value = ''; });
     if (antes !== podeConfigurar) montarSelects();
   }
@@ -1678,7 +1526,6 @@ button { font: inherit; cursor: pointer; }
       });
       metaListas = { origem: 'planilha', quando: quando };
       salvarListas(); montarSelects();
-      if (!$('panel').hidden) renderPainel();
     }, function () { /* sem permissão ou offline: segue com as listas guardadas */ });
   }
   document.addEventListener('m3e-perfil', function (e) { aplicarNivel(e.detail); });
