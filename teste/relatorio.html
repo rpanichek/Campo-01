@@ -68,7 +68,7 @@ header.top .grow { flex: 1; min-width: 0; }
 }
 .chip::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #5FD392; margin-right: 6px; }
 .chip.off::before { background: #FFB74D; }
-.hbtn, #btn-install { font-size: .75rem; font-weight: 600; padding: 6px 12px; border-radius: 8px; border: 1.5px solid #2D4388; background: transparent; color: #2D4388; }
+.hbtn { font-size: .75rem; font-weight: 600; padding: 6px 12px; border-radius: 8px; border: 1.5px solid #2D4388; background: transparent; color: #2D4388; }
 
 .addrow { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .addrow input { flex: 1 1 100%; }
@@ -96,7 +96,20 @@ header.top .grow { flex: 1; min-width: 0; }
 .hr-dica { margin: 0; text-align: center; }
 .hr-acoes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .hr-acoes .btn { padding: 0 6px; min-width: 0; }
-@media (max-width: 400px) { header.top .in { gap: 8px; } header.top .logo { height: 34px; } .hbtn { padding: 6px 9px; } }
+/* Cabeçalho: Instalar, Ajuda e Início como ícones iguais; status da conexão na linha do subtítulo */
+header.top .ico { width: 36px; height: 36px; flex: none; display: inline-grid; place-items: center; padding: 0; border-radius: 10px; border: 1.5px solid #2D4388; background: transparent; color: #2D4388; font: 800 1.05rem/1 var(--font); text-decoration: none; cursor: pointer; }
+header.top .ico[hidden] { display: none; }
+header.top .ico svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+header.top .ico:active { background: #EEF0F6; }
+header.top .sep { color: #b9bccb; margin: 0 5px; }
+header.top .st { display: inline-flex; align-items: center; gap: 5px; text-transform: none; letter-spacing: 0; font-weight: 600; color: #2D4388; }
+header.top .st::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #5FD392; }
+header.top .st.off { color: #B26A00; } header.top .st.off::before { background: #FFB74D; }
+@media (max-width: 400px) {
+  header.top { padding-inline: 12px; margin-inline: -12px; }
+  header.top .in { gap: 6px; } header.top .logo { height: 30px; margin-right: 4px; } header.top h1 { font-size: .95rem; }
+  header.top .ico { width: 34px; height: 34px; }
+}
 /* Manual de ajuda */
 .aj details { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
 .aj summary { cursor: pointer; padding: 14px 16px; font-weight: 700; font-size: .95rem; list-style: none; display: flex; justify-content: space-between; gap: 10px; }
@@ -227,12 +240,11 @@ button { font: inherit; cursor: pointer; }
     <img class="logo" id="logo" src="logo-m3e.png" alt="Metro Cúbico Engenharia">
     <div class="grow">
       <h1>Relatório de Campo</h1>
-      <p>Topografia</p>
+      <p>Topografia<span class="sep" aria-hidden="true">·</span><span id="net" class="st" role="status">Online</span></p>
     </div>
-    <button id="btn-install" type="button" hidden>Instalar</button>
-    <button id="btn-ajuda" class="hbtn" type="button" aria-haspopup="dialog">Ajuda</button>
-    <a id="btn-inicio" class="hbtn" href="index.html" style="text-decoration:none">Início</a>
-    <span id="net" class="chip">Online</span>
+    <button id="btn-install" class="ico" type="button" aria-label="Instalar o app" title="Instalar o app" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></svg></button>
+    <button id="btn-ajuda" class="ico" type="button" aria-haspopup="dialog" aria-label="Ajuda" title="Ajuda">?</button>
+    <a id="btn-inicio" class="ico" href="index.html" aria-label="Início" title="Início"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg></a>
   </div>
 </header>
 
@@ -422,7 +434,7 @@ button { font: inherit; cursor: pointer; }
     <button id="btn-clear" class="btn danger" type="button">Limpar dados deste ponto</button>
   </section>
 
-  <div class="foot"><span id="saved">O rascunho é guardado automaticamente neste aparelho.</span><span>Versão 26</span></div>
+  <div class="foot"><span id="saved">O rascunho é guardado automaticamente neste aparelho.</span><span>Versão 27</span></div>
 </main>
 
 <div class="bar">
@@ -499,7 +511,7 @@ button { font: inherit; cursor: pointer; }
           <li>Com internet, o app gera o PDF e envia sozinho ao <b>Drive da M3E</b> (Projeto / Data / Técnico). Sem internet, ele espera e envia quando a conexão voltar.</li>
           <li>Para o próximo ponto, toque em <b>Novo relatório</b>: projeto, técnico, tipos e equipamento já vêm preenchidos.</li>
         </ol>
-        <p>No topo: <b>Online/Offline</b> mostra a conexão; <b>Início</b> volta à tela principal; <b>Instalar</b> (quando aparece) coloca o app na tela do celular.</p>
+        <p>No topo: abaixo do título, <b>Online/Offline</b> mostra a conexão; o botão <b>?</b> abre esta ajuda; a <b>casinha</b> volta à tela inicial; a <b>seta para baixo</b> (quando aparece) instala o app na tela do celular.</p>
       </div>
     </details>
     <details>
@@ -1771,7 +1783,7 @@ button { font: inherit; cursor: pointer; }
   /* ---------- Rede, instalação e service worker ---------- */
   function rede() {
     var n = $('net'), on = navigator.onLine;
-    n.textContent = on ? 'Online' : 'Offline'; n.className = 'chip' + (on ? '' : ' off');
+    n.textContent = on ? 'Online' : 'Offline'; n.className = 'st' + (on ? '' : ' off');
   }
   window.addEventListener('online', rede); window.addEventListener('offline', rede); rede();
   var evInstalar = null;
