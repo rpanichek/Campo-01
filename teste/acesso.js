@@ -4,7 +4,7 @@
 (function () {
   'use strict';
   var M3E = window.M3E = window.M3E || {};
-  M3E.versao = '19';
+  M3E.versao = '20';
 
   var cfg = window.M3E_FIREBASE || {};
   M3E.configurado = !!(cfg.apiKey && cfg.projectId && window.firebase);

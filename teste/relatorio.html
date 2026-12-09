@@ -357,7 +357,7 @@ button { font: inherit; cursor: pointer; }
     <button id="btn-clear" class="btn danger" type="button">Limpar dados deste ponto</button>
   </section>
 
-  <div class="foot"><span id="saved">Rascunho salvo automaticamente neste aparelho.</span><span>Versão 19</span></div>
+  <div class="foot"><span id="saved">Rascunho salvo automaticamente neste aparelho.</span><span>Versão 20</span></div>
 </main>
 
 <div class="bar">
@@ -397,7 +397,6 @@ button { font: inherit; cursor: pointer; }
     <section class="card" aria-labelledby="h-env-d">
       <h2 id="h-env-d">Drive da M3E</h2>
       <p id="drive-status" role="status" aria-live="polite">Os relatórios salvos vão sozinhos para o Drive quando há internet.</p>
-      <button id="drive-agora" class="btn" type="button">Enviar ao Drive agora</button>
     </section>
     <section class="card" aria-labelledby="h-env-f">
       <h2 id="h-env-f">Formato do envio</h2>
@@ -1229,6 +1228,7 @@ button { font: inherit; cursor: pointer; }
     var lista = listaParaEnvio();
     if (lista.length && lista[0].atual && lista[0].ok) selEnv[lista[0].id] = true;   // começa pelo atual
     renderEnvio(); abrirSheet('panel-env'); $('btn-env-close').focus();
+    sincronizarDrive();   // atualiza a situação do Drive e envia o que faltar
   }
   $('btn-send').addEventListener('click', abrirEnvio);
   $('env-todos').addEventListener('click', function () { itensEnv.forEach(function (it) { if (it.ok) selEnv[it.id] = true; }); renderEnvio(); });
@@ -1531,8 +1531,9 @@ button { font: inherit; cursor: pointer; }
     }
     proximo();
   }
-  $('drive-agora').addEventListener('click', function () { sincronizarDrive(true); });
+  // Envio automático: ao salvar, ao voltar a internet, ao reabrir o app e a cada 2 minutos.
   window.addEventListener('online', function () { setTimeout(sincronizarDrive, 2000); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) setTimeout(sincronizarDrive, 1500); });
   setInterval(sincronizarDrive, 120000);
   window.M3E.exigirModulo('relatorio').then(function (info) {
     aplicarNivel(info);
