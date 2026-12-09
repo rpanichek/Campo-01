@@ -359,7 +359,7 @@ button { font: inherit; cursor: pointer; }
     <button id="btn-clear" class="btn danger" type="button">Limpar dados deste ponto</button>
   </section>
 
-  <div class="foot"><span id="saved">Rascunho salvo automaticamente neste aparelho.</span><span>Versão 21</span></div>
+  <div class="foot"><span id="saved">Rascunho salvo automaticamente neste aparelho.</span><span>Versão 22</span></div>
 </main>
 
 <div class="bar">
@@ -1131,7 +1131,7 @@ button { font: inherit; cursor: pointer; }
     // Revisão: se a versão anterior já está no Drive, esta edição vira a próxima (_R01, _R02…) e a anterior
     // fica guardada no Drive. Se a anterior ainda não subiu, a edição só a substitui.
     var ant = null; indice.forEach(function (m) { if (m.id === estado.id) ant = m; });
-    var rev = estado.rev || 0;
+    var rev = estado.id ? (estado.rev || 0) : 0;   // relatório novo sempre começa sem sufixo
     if (ant && ant.drive && ant.drive >= ant.salvoEm) rev++;
     var rec = Object.assign({}, estado, { id: estado.id || novoId(), salvoEm: Date.now(), sujo: false, rev: rev });
     dbSet('r:' + rec.id, rec).then(function (ok) {
@@ -1262,7 +1262,7 @@ button { font: inherit; cursor: pointer; }
       indice = indice.filter(function (m) { return m.id !== id; });
       dbSet('indice', indice); delete selEnv[id];
       setTimeout(sincronizarDrive, 1500);
-      if (estado.id === id) { estado.id = null; estado.salvoEm = null; estado.sujo = false; persistirRascunho(); }
+      if (estado.id === id) { estado.id = null; estado.salvoEm = null; estado.sujo = false; estado.rev = 0; persistirRascunho(); }
       atualizarBotoes(); renderEnvio(); aviso('Relatório excluído deste aparelho.');
     });
   }
