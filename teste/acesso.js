@@ -4,7 +4,7 @@
 (function () {
   'use strict';
   var M3E = window.M3E = window.M3E || {};
-  M3E.versao = '25';
+  M3E.versao = '26';
 
   var cfg = window.M3E_FIREBASE || {};
   M3E.configurado = !!(cfg.apiKey && cfg.projectId && window.firebase);
@@ -23,8 +23,12 @@
   /* ---------- Cache local do perfil (reserva para uso offline) ---------- */
   function chave(uid) { return 'm3e-perfil:' + uid; }
   function guardarPerfil(uid, p) {
-    try { localStorage.setItem(chave(uid), JSON.stringify({ status: p.status, admin: !!p.admin, modulos: p.modulos || {}, nome: p.nome || '', email: p.email || '', ts: Date.now() })); } catch (e) {}
+    try { localStorage.setItem(chave(uid), JSON.stringify({ status: p.status, admin: !!p.admin, modulos: p.modulos || {}, nome: p.nome || '', email: p.email || '', foto: p.foto || '', ts: Date.now() })); } catch (e) {}
   }
+  // Última pessoa que entrou neste aparelho: permite abrir as páginas sem esperar o login se restaurar.
+  var CHAVE_ULTIMO = 'm3e-ultimo-uid';
+  function ultimoUid() { try { return localStorage.getItem(CHAVE_ULTIMO) || ''; } catch (e) { return ''; } }
+  function marcarUltimo(uid) { try { if (uid) localStorage.setItem(CHAVE_ULTIMO, uid); else localStorage.removeItem(CHAVE_ULTIMO); } catch (e) {} }
   function lerPerfil(uid) {
     try { return JSON.parse(localStorage.getItem(chave(uid)) || 'null'); } catch (e) { return null; }
   }
@@ -83,7 +87,7 @@
       try { var rq = indexedDB.deleteDatabase('m3e-relatorio'); rq.onsuccess = rq.onerror = rq.onblocked = function () { ok(); }; } catch (e) { ok(); }
     }));
     try {
-      Object.keys(localStorage).forEach(function (k) { if (k.indexOf('m3e-perfil:') === 0) localStorage.removeItem(k); });
+      Object.keys(localStorage).forEach(function (k) { if (k.indexOf('m3e-perfil:') === 0 || k === CHAVE_ULTIMO) localStorage.removeItem(k); });
     } catch (e) {}
     if (db) tarefas.push(db.terminate().then(function () { return db.clearPersistence(); }).catch(function () {}));
     return Promise.all(tarefas);
@@ -137,22 +141,37 @@
     }).catch(function () {});
   }
 
+  // Resolve quando o login do Firebase é confirmado (para o que precisa do token: Drive, listas, administração).
+  var loginOk = function () {};
+  M3E.loginPronto = new Promise(function (ok) { loginOk = ok; });
+
   // Observa login + perfil e chama cb({ fase, user, perfil, erro }).
+  // adiantado: true na chamada imediata feita com os dados guardados, antes de o login se confirmar.
   // fases: semconfig, deslogado, carregando, pendente, bloqueado, ativo, erro
   M3E.observar = function (cb) {
     if (!M3E.configurado) { cb({ fase: 'semconfig' }); return function () {}; }
     var pararPerfil = null;
+    function faseDe(p) { return p.status === 'ativo' ? 'ativo' : (p.status === 'bloqueado' ? 'bloqueado' : 'pendente'); }
+    // Abertura imediata: com a última pessoa e o perfil guardados no aparelho, a página aparece na hora,
+    // sem esperar o Firebase restaurar o login (o que leva de meio a alguns segundos em celulares).
+    // Quando o login se confirma, tudo é conferido; se não houver login ou a pessoa for outra, a página se ajusta.
+    var adiantado = ultimoUid(), perfilAdiantado = adiantado ? lerPerfil(adiantado) : null;
+    if (perfilAdiantado) {
+      cb({ fase: faseDe(perfilAdiantado), perfil: perfilAdiantado, adiantado: true,
+        user: { uid: adiantado, email: perfilAdiantado.email || '', displayName: perfilAdiantado.nome || '', photoURL: perfilAdiantado.foto || '' } });
+    } else adiantado = '';
     var pararAuth = auth.onAuthStateChanged(function (user) {
       if (pararPerfil) { pararPerfil(); pararPerfil = null; }
-      if (!user) { cb({ fase: 'deslogado' }); return; }
+      if (!user) { marcarUltimo(''); adiantado = ''; cb({ fase: 'deslogado' }); return; }
+      marcarUltimo(user.uid); loginOk(user);
       var ref = db.collection('usuarios').doc(user.uid);
       var iniciou = false;
-      function faseDe(p) { return p.status === 'ativo' ? 'ativo' : (p.status === 'bloqueado' ? 'bloqueado' : 'pendente'); }
       // Já entrou antes neste aparelho: abre na hora com o perfil guardado e confere com o servidor em
       // segundo plano (a escuta abaixo). Se o acesso tiver mudado, a página se ajusta ou volta ao início.
       var guardado = lerPerfil(user.uid);
+      var jaMostrado = adiantado === user.uid; adiantado = '';
       if (guardado) {
-        cb({ fase: faseDe(guardado), user: user, perfil: guardado });
+        cb({ fase: faseDe(guardado), user: user, perfil: guardado, jaMostrado: jaMostrado });
       } else {
         cb({ fase: 'carregando', user: user });
       }

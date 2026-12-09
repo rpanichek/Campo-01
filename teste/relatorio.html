@@ -76,6 +76,9 @@ header.top .grow { flex: 1; min-width: 0; }
 .btn.sm { min-height: 44px; padding: 0 14px; }
 .estatico input.hora { font-size: 1.35rem; font-weight: 700; text-align: center; min-height: 56px; cursor: pointer; letter-spacing: .04em; }
 .estatico .hint { margin: 8px 0 0; }
+.tempo-coleta { margin-top: 10px; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 14px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--field); }
+.tempo-coleta span { font-size: .8rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.tempo-coleta b { font-size: 1.2rem; color: var(--teal); }
 /* Seletor de hora próprio (folha que sobe do rodapé): cabe em qualquer tela, com botões sempre visíveis */
 .folha { position: fixed; inset: 0; z-index: 40; background: rgba(10,14,30,.55); display: flex; align-items: flex-end; justify-content: center; }
 .folha-in { width: 100%; max-width: 480px; background: var(--surface); color: var(--ink); border-radius: 18px 18px 0 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px)); display: grid; gap: 12px; max-height: 100%; overflow-y: auto; }
@@ -295,7 +298,8 @@ button { font: inherit; cursor: pointer; }
           <div class="msg" data-for="f-hfim"></div>
         </div>
       </div>
-      <p class="hint" id="dur-estatico" aria-live="polite"></p>
+      <div class="tempo-coleta" aria-live="polite"><span>Tempo de coleta</span><b id="dur-estatico">—</b></div>
+      <p class="hint" id="dica-estatico"></p>
     </div>
     <div>
       <label class="lbl" for="f-data">Data</label>
@@ -418,7 +422,7 @@ button { font: inherit; cursor: pointer; }
     <button id="btn-clear" class="btn danger" type="button">Limpar dados deste ponto</button>
   </section>
 
-  <div class="foot"><span id="saved">O rascunho é guardado automaticamente neste aparelho.</span><span>Versão 25</span></div>
+  <div class="foot"><span id="saved">O rascunho é guardado automaticamente neste aparelho.</span><span>Versão 26</span></div>
 </main>
 
 <div class="bar">
@@ -512,7 +516,7 @@ button { font: inherit; cursor: pointer; }
         <ul>
           <li><b>Projeto, Técnico de Campo, Tipo de levantamento, Tipo de coleta:</b> toque no campo para abrir a lista. Digite parte do nome na pesquisa para achar mais rápido.</li>
           <li><b>Tipo de levantamento Drenagem:</b> faz aparecer o cartão Drenagem (veja abaixo).</li>
-          <li><b>Tipo de coleta Estático:</b> faz aparecer <b>Hora início</b> e <b>Hora fim</b>. Toque no campo: o seletor abre na hora atual. Gire as colunas (ou toque no número) e toque em <b>Definir</b>. Para registrar a hora de agora, basta abrir e tocar em Definir. <b>Limpar</b> apaga a hora. A duração da sessão aparece logo abaixo.</li>
+          <li><b>Tipo de coleta Estático:</b> faz aparecer <b>Hora início</b> e <b>Hora fim</b>. Toque no campo: o seletor abre na hora atual. Gire as colunas (ou toque no número) e toque em <b>Definir</b>. Para registrar a hora de agora, basta abrir e tocar em Definir. <b>Limpar</b> apaga a hora. A <b>Hora fim</b> abre a partir da hora início. O <b>Tempo de coleta</b> aparece logo abaixo e também vai para o PDF.</li>
           <li><b>Data:</b> preenchida sozinha com a data de hoje; não é editável.</li>
         </ul>
         <p>Não achou o item na lista? Peça a quem configura o relatório para incluir.</p>
@@ -669,7 +673,7 @@ button { font: inherit; cursor: pointer; }
       <div class="hr-col"><span class="hr-rot">Hora</span><div id="roda-h" class="roda" tabindex="0" aria-label="Hora"></div></div>
       <div class="hr-col"><span class="hr-rot">Minuto</span><div id="roda-m" class="roda" tabindex="0" aria-label="Minuto"></div></div>
     </div>
-    <p class="hint hr-dica">Gire as colunas ou toque no número. Com o campo vazio, abre na hora atual: para usar a hora de agora, toque direto em Definir.</p>
+    <p class="hint hr-dica">Gire as colunas ou toque no número. Hora início vazia abre na hora atual (para usar a de agora, toque direto em Definir); Hora fim abre a partir da hora início.</p>
     <div class="hr-acoes">
       <button id="hr-limpar" class="btn" type="button">Limpar</button>
       <button id="hr-cancelar" class="btn" type="button">Cancelar</button>
@@ -847,8 +851,13 @@ button { font: inherit; cursor: pointer; }
   function mostrarEstatico() {
     var est = ehEstatico(estado.coleta);
     $('wrap-estatico').hidden = !est;
-    var d = duracao(estado);
-    $('dur-estatico').textContent = d ? 'Duração da sessão: ' + d + '.' : 'Toque no campo para escolher a hora. O seletor abre na hora atual.';
+    // O tempo de coleta fica sempre à vista (também vai para o PDF); a dica some quando as duas horas estão preenchidas.
+    var d = duracao(estado), ini = minutos(estado.horaIni), fim = minutos(estado.horaFim);
+    $('dur-estatico').textContent = d || '—';
+    $('dica-estatico').textContent = d ? '' : !estado.horaIni ? 'Toque em Hora início: o seletor abre na hora atual.'
+      : !estado.horaFim ? 'Toque em Hora fim ao terminar a sessão: o seletor abre a partir da hora início.'
+      : (fim <= ini ? 'A hora fim deve ser depois da hora início.' : '');
+    $('dica-estatico').hidden = !$('dica-estatico').textContent;
   }
   /* Seletor de hora: abre na hora já escolhida ou, se vazio, na hora atual (Definir = agora). */
   var horaAlvo = null, ITEM_H = 44;
@@ -875,7 +884,8 @@ button { font: inherit; cursor: pointer; }
   montarRoda('roda-h', 24); montarRoda('roda-m', 60);
   function abrirHora(id) {
     horaAlvo = id;
-    var v = $(id).value, m = /^(\d{2}):(\d{2})$/.exec(v), d = new Date();
+    // Hora fim vazia com hora início preenchida: abre a partir da hora início.
+    var v = $(id).value || (id === 'f-hfim' ? $('f-hini').value : ''), m = /^(\d{2}):(\d{2})$/.exec(v), d = new Date();
     var h = m ? +m[1] : d.getHours(), mi = m ? +m[2] : d.getMinutes();
     $('h-hora').textContent = id === 'f-hini' ? 'Hora início' : 'Hora fim';
     abrirSheet('sheet-hora');
@@ -1333,9 +1343,12 @@ button { font: inherit; cursor: pointer; }
     y += h1 + 4;
     if (estado.coleta) {   // relatórios antigos não têm tipo de coleta
       var hc = campo(M, y, colW, 'Tipo de coleta', estado.coleta);
-      if (ehEstatico(estado.coleta)) {
-        var dur = duracao(estado);
-        hc = Math.max(hc, campo(M + colW, y, colW, 'Sessão estática', (estado.horaIni || '-') + ' às ' + (estado.horaFim || '-') + (dur ? '  (' + dur + ')' : '')));
+      if (ehEstatico(estado.coleta)) {   // sessão estática: início, fim e tempo de coleta em campos próprios
+        var c4 = colW / 3;
+        hc = Math.max(hc,
+          campo(M + colW, y, c4, 'Hora início', estado.horaIni || '-'),
+          campo(M + colW + c4, y, c4, 'Hora fim', estado.horaFim || '-'),
+          campo(M + colW + c4 * 2, y, c4, 'Tempo de coleta', duracao(estado) || '-'));
       }
       y += hc + 4;
     }
@@ -1980,8 +1993,10 @@ button { font: inherit; cursor: pointer; }
   window.M3E.exigirModulo('relatorio').then(function (info) {
     aplicarNivel(info);
     $('guarda').remove();
-    inicio.then(escutarListasCentrais);
-    inicio.then(function () { setTimeout(sincronizarDrive, 4000); });
+    // A página já abriu com o acesso guardado; listas e Drive esperam o login se confirmar.
+    var pronto = Promise.all([inicio, window.M3E.loginPronto || Promise.resolve()]);
+    pronto.then(escutarListasCentrais);
+    pronto.then(function () { setTimeout(sincronizarDrive, 3000); });
   });
 
   /* ---------- Listas da planilha Google (Firestore config/relatorio) ---------- */

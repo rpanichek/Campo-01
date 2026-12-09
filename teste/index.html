@@ -276,7 +276,7 @@ select { width: 100%; font: inherit; font-size: .9rem; color: var(--ink); backgr
     $('mods').innerHTML = html; $('mods-vazio').hidden = !!html;
     var adm = !!p.admin;
     $('card-admin').hidden = !adm;
-    if (adm) escutarUsuarios(); else pararUsuarios();
+    if (adm) { if (!st.adiantado) escutarUsuarios(); } else pararUsuarios();   // a lista de pessoas espera o login se confirmar
   }
 
   /* ---------- Ações de login ---------- */
