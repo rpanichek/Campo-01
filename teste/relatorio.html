@@ -351,7 +351,7 @@ button { font: inherit; cursor: pointer; }
     <button id="btn-clear" class="btn danger" type="button">Limpar dados deste ponto</button>
   </section>
 
-  <div class="foot"><span id="saved">Rascunho salvo automaticamente neste aparelho.</span><span>Versão 14</span></div>
+  <div class="foot"><span id="saved">Rascunho salvo automaticamente neste aparelho.</span><span>Versão 15</span></div>
 </main>
 
 <div class="bar">
@@ -552,7 +552,7 @@ button { font: inherit; cursor: pointer; }
     function opt(v, t) { var o = document.createElement('option'); o.value = v; o.textContent = t; sel.appendChild(o); }
     opt('', 'Selecione…');
     itens.forEach(function (x) { opt(x, x); });
-    opt('__novo__', '+ Adicionar novo item…');
+    if (podeConfigurar) opt('__novo__', '+ Adicionar novo item…');   // só Configuração ou administrador inclui itens
     sel.value = atual;
   }
   function montarSelects() { CAMPOS.forEach(montarSelect); }
@@ -628,17 +628,24 @@ button { font: inherit; cursor: pointer; }
     var sel = $(c.id), linha = $('add-' + c.lista), inp = $('n-' + c.lista);
     function fechar() { linha.hidden = true; inp.value = ''; montarSelect(c); }
     function confirmar() {
+      if (!podeConfigurar) { fechar(); return; }
       var v = limpaItem(inp.value);
       if (!v) { inp.focus(); return; }
       var existente = null;
       listas[c.lista].forEach(function (x) { if (x.toLowerCase() === v.toLowerCase()) existente = x; });
-      if (!existente) { listas[c.lista].push(v); extras[c.lista] = unir(extras[c.lista], [v]); salvarListas(); }
+      if (!existente) {
+        listas[c.lista].push(v); extras[c.lista] = unir(extras[c.lista], [v]); salvarListas();
+        enviarParaPlanilha(c.lista, v);
+      }
       estado[c.est] = existente || v; linha.hidden = true; inp.value = '';
       montarSelect(c); limparErro(c.id); agendarSalvar();
-      aviso(existente ? 'Esse item já existia e foi selecionado.' : 'Item adicionado à lista.');
+      aviso(existente ? 'Esse item já existia e foi selecionado.' : 'Item adicionado. Ele entra na planilha de listas e chega aos outros aparelhos em alguns minutos.');
     }
     sel.addEventListener('change', function () {
-      if (sel.value === '__novo__') { linha.hidden = false; inp.focus(); return; }
+      if (sel.value === '__novo__') {
+        if (!podeConfigurar) { sel.value = estado[c.est] || ''; return; }
+        linha.hidden = false; inp.focus(); return;
+      }
       linha.hidden = true; estado[c.est] = sel.value; limparErro(c.id); agendarSalvar();
     });
     document.querySelector('[data-add="' + c.lista + '"]').addEventListener('click', confirmar);
@@ -1436,11 +1443,27 @@ button { font: inherit; cursor: pointer; }
 
   /* ---------- Acesso (login Google e nível no módulo) ---------- */
   // Preenchimento: usa o relatório. Configuração: também acessa o painel Listas (importar/exportar).
-  var podeConfigurar = false;
+  // Configuração (ou administrador): também inclui itens nas listas.
+  var podeConfigurar = false, usuario = null;
   function aplicarNivel(info) {
+    usuario = info.user;
+    var antes = podeConfigurar;
     podeConfigurar = window.M3E.temNivel(info.perfil, 'relatorio', 'configurar');
     $('btn-menu').hidden = !podeConfigurar;
     if (!podeConfigurar && !$('panel').hidden) { $('panel').hidden = true; document.body.style.overflow = ''; }
+    if (!podeConfigurar) CAMPOS.forEach(function (c) { $('add-' + c.lista).hidden = true; $('n-' + c.lista).value = ''; });
+    if (antes !== podeConfigurar) montarSelects();
+  }
+  // Item incluído no app vai para a fila "listas_pendentes"; o script da planilha o grava na planilha
+  // e reenvia as listas a todos. Sem internet, o Firebase guarda e envia quando a conexão voltar.
+  function enviarParaPlanilha(lista, item) {
+    try {
+      window.M3E.db.collection('listas_pendentes').add({
+        lista: lista, item: item,
+        por: (usuario && usuario.email) || '',
+        em: firebase.firestore.FieldValue.serverTimestamp()
+      }).catch(function () { aviso('Não foi possível enviar o item à planilha. Ele continua neste aparelho.', 6000); });
+    } catch (e) {}
   }
   window.M3E.exigirModulo('relatorio').then(function (info) {
     aplicarNivel(info);
