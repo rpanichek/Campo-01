@@ -129,6 +129,16 @@ button { font: inherit; cursor: pointer; }
 .gps-readout b { color: var(--ink); font-weight: 600; }
 .gps-readout a { color: var(--teal); font-weight: 700; font-family: inherit; }
 .busca { margin-bottom: 8px; min-height: 42px !important; padding: 9px 12px 9px 36px !important; background: var(--field) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") no-repeat 12px 50% !important; }
+.pick { width: 100%; text-align: left; font: inherit; color: var(--ink); background-color: var(--field); border: 1.5px solid var(--line); border-radius: 10px; padding: 12px 36px 12px 12px; min-height: 48px; overflow-wrap: anywhere; cursor: pointer;
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 20px) 55%, calc(100% - 14px) 55%; background-size: 6px 6px; background-repeat: no-repeat; }
+.pick.vazio { color: var(--muted); }
+#pick-busca { position: sticky; top: calc(62px + env(safe-area-inset-top, 0px)); z-index: 1; margin-bottom: 0; }
+.pk-lista { display: grid; gap: 6px; }
+.pk-it { display: flex; gap: 6px; align-items: stretch; }
+.pk-it .sel { flex: 1; text-align: left; min-height: 48px; padding: 10px 12px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--field); color: var(--ink); font: inherit; overflow-wrap: anywhere; }
+.pk-it .sel.on { border-color: var(--teal); background: var(--teal); color: var(--on-teal); font-weight: 700; }
+.pk-it .rm { flex: none; width: 92px; border: 1.5px solid var(--danger); color: var(--danger); background: transparent; border-radius: 10px; font-size: .75rem; font-weight: 700; }
+.pk-it .rm.armado { background: var(--danger); color: #fff; }
 .acc-good { color: var(--ok); } .acc-bad { color: var(--danger); }
 
 .photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
@@ -213,10 +223,10 @@ button { font: inherit; cursor: pointer; }
       <div class="msg" data-for="f-proj"></div>
     </div>
     <div class="fld">
-      <label class="lbl" for="f-nome">Nome do colaborador</label>
+      <label class="lbl" for="f-nome">Técnico de Campo</label>
       <select id="f-nome"></select>
       <div class="addrow" id="add-colaboradores" hidden>
-        <input type="text" id="n-colaboradores" placeholder="Digite o novo item" autocomplete="off" aria-label="Novo colaborador">
+        <input type="text" id="n-colaboradores" placeholder="Digite o novo item" autocomplete="off" aria-label="Novo técnico de campo">
         <button type="button" class="btn primary sm" data-add="colaboradores">Adicionar</button>
         <button type="button" class="btn sm" data-cancel="colaboradores">Cancelar</button>
       </div>
@@ -349,11 +359,11 @@ button { font: inherit; cursor: pointer; }
       <button class="btn primary" type="button" data-acao="salvar">Salvar relatório</button>
       <button id="btn-new" class="btn" type="button" disabled>Novo relatório</button>
     </div>
-    <p class="hint">O botão Novo relatório só é liberado depois de salvar. O novo já vem com projeto, colaborador, tipo de levantamento e equipamento do anterior; o restante fica em branco.</p>
+    <p class="hint">O botão Novo relatório só é liberado depois de salvar. O novo já vem com projeto, técnico de campo, tipo de levantamento e equipamento do anterior; o restante fica em branco.</p>
     <button id="btn-clear" class="btn danger" type="button">Limpar dados deste ponto</button>
   </section>
 
-  <div class="foot"><span id="saved">Rascunho salvo automaticamente neste aparelho.</span><span>Versão 16</span></div>
+  <div class="foot"><span id="saved">Rascunho salvo automaticamente neste aparelho.</span><span>Versão 17</span></div>
 </main>
 
 <div class="bar">
@@ -370,7 +380,7 @@ button { font: inherit; cursor: pointer; }
   <div class="pb">
     <section class="card" aria-labelledby="h-imp">
       <h2 id="h-imp">Importar planilha</h2>
-      <p>Use uma planilha (.xlsx ou .csv) com uma coluna para cada lista. Cabeçalhos aceitos: Projeto, Colaborador, Tipo de Levantamento e Equipamento. Colunas ausentes mantêm a lista atual.</p>
+      <p>Use uma planilha (.xlsx ou .csv) com uma coluna para cada lista. Cabeçalhos aceitos: Projeto, Técnico de Campo (ou Colaborador), Tipo de Levantamento e Equipamento. Colunas ausentes mantêm a lista atual.</p>
       <div role="radiogroup" aria-label="Modo de importação">
         <label class="opt"><input type="radio" name="modo-imp" value="substituir" checked> Substituir as listas pelo conteúdo da planilha</label>
         <label class="opt"><input type="radio" name="modo-imp" value="somar"> Somar à lista atual, sem repetir</label>
@@ -388,9 +398,21 @@ button { font: inherit; cursor: pointer; }
     </section>
     <section class="card" aria-labelledby="h-atu">
       <h2 id="h-atu">Listas atuais</h2>
-      <p>Somente consulta. Para incluir um item novo, escolha "+ Adicionar novo item…" no fim da lista do próprio campo.</p>
+      <p>Somente consulta. Para incluir ou remover itens, toque no próprio campo do relatório: a lista abre com pesquisa, "+ Adicionar novo item" e o botão Remover.</p>
       <div id="listas-atuais" style="display:grid;gap:16px"></div>
     </section>
+  </div>
+</div>
+<div id="picker" class="panel" role="dialog" aria-modal="true" aria-labelledby="h-pick" hidden>
+  <div class="ph"><div class="in">
+    <h2 id="h-pick">Selecionar</h2>
+    <button id="btn-pick-close" class="hbtn" type="button">Fechar</button>
+  </div></div>
+  <div class="pb">
+    <input id="pick-busca" type="search" class="busca" placeholder="Digite para pesquisar…" autocomplete="off" enterkeyhint="search" aria-label="Pesquisar na lista">
+    <div id="pick-lista" class="pk-lista"></div>
+    <p id="pick-vazio" class="hint" hidden>Nenhum item encontrado.</p>
+    <button id="pick-novo" class="btn" type="button" hidden>+ Adicionar novo item</button>
   </div>
 </div>
 <div id="panel-env" class="panel" role="dialog" aria-modal="true" aria-labelledby="h-env" hidden>
@@ -522,7 +544,8 @@ button { font: inherit; cursor: pointer; }
     tipos: ['Ponto de Controle', 'Marcos Geodésicos', 'Drenagem', 'Base Drone', 'Base RTK'],
     equipamentos: ['Emlid R2', 'CHC i73', 'Geomax Zenith 16']
   };
-  var NOMES = { projetos: 'Projetos', colaboradores: 'Colaboradores', tipos: 'Tipos de levantamento', equipamentos: 'Equipamentos' };
+  var NOMES = { projetos: 'Projetos', colaboradores: 'Técnicos de Campo', tipos: 'Tipos de levantamento', equipamentos: 'Equipamentos' };
+  var ROTULOS = { projetos: 'Projeto', colaboradores: 'Técnico de Campo', tipos: 'Tipo de levantamento', equipamentos: 'Equipamento' };
   var CAMPOS = [
     { lista: 'projetos', id: 'f-proj', est: 'proj' },
     { lista: 'colaboradores', id: 'f-nome', est: 'nome' },
@@ -536,7 +559,7 @@ button { font: inherit; cursor: pointer; }
   // Itens incluídos neste aparelho por "+ Adicionar novo item", guardados à parte para não sumirem
   // quando chega uma versão nova das listas da planilha Google.
   var extras = { projetos: [], colaboradores: [], tipos: [], equipamentos: [] };
-  function salvarListas() { return dbSet('listas', { listas: listas, meta: metaListas, extras: extras }); }
+  function salvarListas() { return dbSet('listas', { listas: listas, meta: metaListas, extras: extras, removidos: removidos }); }
   function limpaItem(t) { return String(t == null ? '' : t).replace(/\s+/g, ' ').trim(); }
   function normaliza(t) { return limpaItem(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
   function unir(base, extra) {
@@ -547,25 +570,19 @@ button { font: inherit; cursor: pointer; }
     });
     return out;
   }
-  // Texto digitado no campo de pesquisa de cada lista (filtra as opções do seletor).
-  var filtros = { projetos: '', colaboradores: '', tipos: '', equipamentos: '' };
+  // Itens removidos neste aparelho, escondidos até a planilha confirmar a remoção.
+  var removidos = { projetos: [], colaboradores: [], tipos: [], equipamentos: [] };
+  // O <select> fica oculto e guarda o valor; na tela aparece um botão que abre a lista com pesquisa.
   function montarSelect(c) {
     var sel = $(c.id), atual = estado[c.est] || '', itens = listas[c.lista].slice();
     if (atual && itens.indexOf(atual) < 0) itens.unshift(atual);
-    var termos = normaliza(filtros[c.lista]).split(' ').filter(Boolean);
-    if (termos.length) {
-      itens = itens.filter(function (x) {
-        var n = normaliza(x);
-        return x === atual || termos.every(function (t) { return n.indexOf(t) >= 0; });
-      });
-    }
     sel.innerHTML = '';
     function opt(v, t) { var o = document.createElement('option'); o.value = v; o.textContent = t; sel.appendChild(o); }
-    var achados = itens.filter(function (x) { return x !== atual || !termos.length; }).length;
-    opt('', termos.length ? (achados ? achados + (achados === 1 ? ' item encontrado' : ' itens encontrados') + ' · selecione…' : 'Nenhum item encontrado') : 'Selecione…');
+    opt('', 'Selecione…');
     itens.forEach(function (x) { opt(x, x); });
-    if (podeConfigurar) opt('__novo__', '+ Adicionar novo item…');   // só Configuração ou administrador inclui itens
     sel.value = atual;
+    var b = $('p-' + c.id);
+    if (b) { b.textContent = atual || 'Selecione…'; b.classList.toggle('vazio', !atual); }
   }
   function montarSelects() { CAMPOS.forEach(montarSelect); }
 
@@ -638,20 +655,14 @@ button { font: inherit; cursor: pointer; }
   /* ---------- Seleção e inclusão de itens nas listas ---------- */
   CAMPOS.forEach(function (c) {
     var sel = $(c.id), linha = $('add-' + c.lista), inp = $('n-' + c.lista);
-    // Campo de pesquisa acima do seletor: filtra a lista; com um único resultado, já seleciona.
-    var busca = document.createElement('input');
-    busca.type = 'search'; busca.className = 'busca'; busca.autocomplete = 'off'; busca.enterKeyHint = 'search';
-    busca.placeholder = 'Pesquisar ' + NOMES[c.lista].toLowerCase() + '…';
-    busca.setAttribute('aria-label', 'Pesquisar em ' + NOMES[c.lista]);
-    sel.parentNode.insertBefore(busca, sel);
-    busca.addEventListener('input', function () {
-      filtros[c.lista] = busca.value; montarSelect(c);
-      var reais = Array.prototype.filter.call(sel.options, function (o) { return o.value && o.value !== '__novo__'; });
-      if (busca.value.trim() && reais.length === 1 && sel.value !== reais[0].value) {
-        sel.value = reais[0].value; linha.hidden = true; estado[c.est] = sel.value; limparErro(c.id); agendarSalvar();
-      }
-    });
-    busca.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); busca.blur(); try { sel.focus(); } catch (x) {} } });
+    // Botão no lugar do seletor: ao tocar, abre a lista com o campo de pesquisa em branco no topo.
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'pick vazio'; b.id = 'p-' + c.id; b.textContent = 'Selecione…';
+    b.setAttribute('aria-haspopup', 'dialog');
+    sel.parentNode.insertBefore(b, sel); sel.hidden = true;
+    var lbl = document.querySelector('label[for="' + c.id + '"]'); if (lbl) lbl.htmlFor = b.id;
+    b.addEventListener('click', function () { abrirPicker(c); });
+    c.abrirInclusao = function (texto) { if (!podeConfigurar) return; linha.hidden = false; inp.value = texto || ''; inp.focus(); };
     function fechar() { linha.hidden = true; inp.value = ''; montarSelect(c); }
     function confirmar() {
       if (!podeConfigurar) { fechar(); return; }
@@ -660,26 +671,91 @@ button { font: inherit; cursor: pointer; }
       var existente = null;
       listas[c.lista].forEach(function (x) { if (x.toLowerCase() === v.toLowerCase()) existente = x; });
       if (!existente) {
-        listas[c.lista].push(v); extras[c.lista] = unir(extras[c.lista], [v]); salvarListas();
-        enviarParaPlanilha(c.lista, v);
+        listas[c.lista].push(v); extras[c.lista] = unir(extras[c.lista], [v]);
+        removidos[c.lista] = removidos[c.lista].filter(function (x) { return x.toLowerCase() !== v.toLowerCase(); });
+        salvarListas();
+        enviarParaPlanilha(c.lista, v, 'incluir');
       }
       estado[c.est] = existente || v; linha.hidden = true; inp.value = '';
       montarSelect(c); limparErro(c.id); agendarSalvar();
-      aviso(existente ? 'Esse item já existia e foi selecionado.' : 'Item adicionado. Ele entra na planilha de listas e chega aos outros aparelhos em alguns minutos.');
+      aviso(existente ? 'Esse item já existia e foi selecionado.' : 'Item adicionado. Ele entra na planilha de listas e chega aos outros aparelhos em instantes.');
     }
-    sel.addEventListener('change', function () {
-      if (sel.value === '__novo__') {
-        if (!podeConfigurar) { sel.value = estado[c.est] || ''; return; }
-        linha.hidden = false; inp.focus(); return;
-      }
-      linha.hidden = true; estado[c.est] = sel.value; limparErro(c.id); agendarSalvar();
-    });
     document.querySelector('[data-add="' + c.lista + '"]').addEventListener('click', confirmar);
     document.querySelector('[data-cancel="' + c.lista + '"]').addEventListener('click', fechar);
     inp.addEventListener('keydown', function (e) {
       if (e.key === 'Enter') { e.preventDefault(); confirmar(); } else if (e.key === 'Escape') { fechar(); }
     });
   });
+
+  /* ---------- Lista com pesquisa (abre ao tocar no campo) ---------- */
+  var pickAtual = null, rmArmado = null, tRm = null;
+  function abrirPicker(c) {
+    pickAtual = c; rmArmado = null;
+    $('h-pick').textContent = ROTULOS[c.lista];
+    $('pick-busca').value = ''; desenharPicker();
+    abrirSheet('picker'); $('picker').scrollTop = 0;
+    setTimeout(function () { $('pick-busca').focus(); }, 60);
+  }
+  function desenharPicker() {
+    var c = pickAtual; if (!c) return;
+    var box = $('pick-lista'), txt = limpaItem($('pick-busca').value), atual = estado[c.est] || '';
+    var termos = normaliza(txt).split(' ').filter(Boolean);
+    var itens = listas[c.lista].filter(function (x) { var n = normaliza(x); return termos.every(function (t) { return n.indexOf(t) >= 0; }); });
+    box.innerHTML = '';
+    itens.forEach(function (x) {
+      var row = document.createElement('div'), b = document.createElement('button');
+      row.className = 'pk-it';
+      b.type = 'button'; b.className = 'sel' + (x === atual ? ' on' : ''); b.textContent = x;
+      b.addEventListener('click', function () { escolherItem(c, x); });
+      row.appendChild(b);
+      if (podeConfigurar) {   // Configuração ou administrador: pode remover itens da lista
+        var rm = document.createElement('button');
+        rm.type = 'button'; rm.className = 'rm' + (rmArmado === x ? ' armado' : '');
+        rm.textContent = rmArmado === x ? 'Confirmar' : 'Remover';
+        rm.setAttribute('aria-label', (rmArmado === x ? 'Confirmar remoção de ' : 'Remover ') + x);
+        rm.addEventListener('click', function () {
+          if (rmArmado !== x) {
+            rmArmado = x; clearTimeout(tRm);
+            tRm = setTimeout(function () { rmArmado = null; desenharPicker(); }, 3500);
+            desenharPicker(); return;
+          }
+          clearTimeout(tRm); rmArmado = null; removerItem(c, x);
+        });
+        row.appendChild(rm);
+      }
+      box.appendChild(row);
+    });
+    $('pick-vazio').hidden = itens.length > 0;
+    var nv = $('pick-novo');
+    nv.hidden = !podeConfigurar;
+    nv.textContent = txt && !itens.some(function (x) { return x.toLowerCase() === txt.toLowerCase(); }) ? '+ Adicionar "' + txt + '"' : '+ Adicionar novo item';
+  }
+  function escolherItem(c, x) {
+    estado[c.est] = x; $('add-' + c.lista).hidden = true;
+    montarSelect(c); limparErro(c.id); agendarSalvar(); fecharSheet();
+  }
+  function removerItem(c, x) {
+    if (!podeConfigurar) return;
+    var k = x.toLowerCase();
+    listas[c.lista] = listas[c.lista].filter(function (y) { return y.toLowerCase() !== k; });
+    extras[c.lista] = extras[c.lista].filter(function (y) { return y.toLowerCase() !== k; });
+    removidos[c.lista] = unir(removidos[c.lista], [x]);
+    salvarListas(); montarSelect(c); desenharPicker();
+    enviarParaPlanilha(c.lista, x, 'remover');
+    aviso('"' + x + '" removido. Ele sai da planilha de listas e dos outros aparelhos em instantes.', 5000);
+  }
+  $('pick-busca').addEventListener('input', function () { rmArmado = null; desenharPicker(); });
+  $('pick-busca').addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    var primeiro = $('pick-lista').querySelector('.sel'); if (primeiro) primeiro.click();
+  });
+  $('pick-novo').addEventListener('click', function () {
+    var c = pickAtual, txt = limpaItem($('pick-busca').value);
+    fecharSheet();
+    setTimeout(function () { c.abrirInclusao(txt); }, 120);
+  });
+  $('btn-pick-close').addEventListener('click', fecharSheet);
 
   /* ---------- Painel de listas: importar, exportar, remover ---------- */
   function renderPainel() {
@@ -723,7 +799,7 @@ button { font: inherit; cursor: pointer; }
   function chaveDoCabecalho(t) {
     t = normaliza(t);
     if (t.indexOf('projeto') === 0) return 'projetos';
-    if (t.indexOf('colaborador') === 0) return 'colaboradores';
+    if (t.indexOf('colaborador') === 0 || t.indexOf('tecnico') === 0) return 'colaboradores';
     if (t.indexOf('tipo') === 0) return 'tipos';
     if (t.indexOf('equip') === 0) return 'equipamentos';
     return null;
@@ -758,7 +834,7 @@ button { font: inherit; cursor: pointer; }
             achou = extrair(XLSX.utils.sheet_to_json(wb.Sheets[nome], { header: 1, raw: false, defval: '' }));
           });
         } catch (e) { fail(new Error('Arquivo de planilha inválido.')); return; }
-        if (!achou) { fail(new Error('Não encontrei colunas com os cabeçalhos Projeto, Colaborador, Tipo de Levantamento ou Equipamento, com itens abaixo.')); return; }
+        if (!achou) { fail(new Error('Não encontrei colunas com os cabeçalhos Projeto, Técnico de Campo, Tipo de Levantamento ou Equipamento, com itens abaixo.')); return; }
         ok({ arquivo: file.name, dados: achou });
       };
       fr.readAsArrayBuffer(file);
@@ -797,7 +873,7 @@ button { font: inherit; cursor: pointer; }
   });
   $('btn-exp').addEventListener('click', function () {
     if (!window.XLSX) { aviso('Biblioteca de planilhas não carregada.'); return; }
-    var n = 0, aoa = [['Projeto', 'Colaborador', 'Tipo de Levantamento', 'Equipamento']];
+    var n = 0, aoa = [['Projeto', 'Técnico de Campo', 'Tipo de Levantamento', 'Equipamento']];
     CAMPOS.forEach(function (c) { n = Math.max(n, listas[c.lista].length); });
     for (var i = 0; i < n; i++) aoa.push(CAMPOS.map(function (c) { return listas[c.lista][i] || ''; }));
     var ws = XLSX.utils.aoa_to_sheet(aoa), wb = XLSX.utils.book_new();
@@ -812,10 +888,12 @@ button { font: inherit; cursor: pointer; }
   function erro(id, texto) {
     var m = document.querySelector('.msg[data-for="' + id + '"]'); if (m) m.textContent = texto;
     var el = $(id); if (el) el.classList.add('err');
+    var p = $('p-' + id); if (p) p.classList.add('err');
   }
   function limparErro(id) {
     var m = document.querySelector('.msg[data-for="' + id + '"]'); if (m) m.textContent = '';
     var el = $(id); if (el) el.classList.remove('err');
+    var p = $('p-' + id); if (p) p.classList.remove('err');
   }
   function limparTodosErros() {
     document.querySelectorAll('.msg').forEach(function (m) { m.textContent = ''; });
@@ -863,6 +941,7 @@ button { font: inherit; cursor: pointer; }
     var html = 'UTM WGS 84 · Zona ' + u.zona + ' ' + u.hemi + '<br>E <b>' + fmt(u.e, 2) + '</b> m · N <b>' + fmt(u.n, 2) + '</b> m';
     if (estado.gpsFonte === 'gps' && estado.acc != null) {
       var cls = estado.acc <= 10 ? 'acc-good' : 'acc-bad';
+      html += '<br>Posição aproximada pelo GPS do celular. Não substitui o levantamento GNSS de precisão.';
       html += '<br>Precisão <b class="' + cls + '">±' + fmt(estado.acc, 1) + ' m</b>';
       if (estado.alt != null) html += ' · Altitude <b>' + fmt(estado.alt, 1) + ' m</b>';
     } else if (estado.gpsFonte === 'manual') {
@@ -963,7 +1042,7 @@ button { font: inherit; cursor: pointer; }
   function faltas(r) {
     var f = [];
     if (!r.proj) f.push(['f-proj', 'Selecione o projeto.']);
-    if (!String(r.nome).trim()) f.push(['f-nome', 'Selecione o colaborador.']);
+    if (!String(r.nome).trim()) f.push(['f-nome', 'Selecione o técnico de campo.']);
     if (!r.tipo) f.push(['f-tipo', 'Selecione o tipo de levantamento.']);
     if (!r.data) f.push(['f-data', 'Informe a data.']);
     if (!String(r.vert || '').trim()) f.push(['f-vert', 'Informe o nome do vértice.']);
@@ -988,9 +1067,9 @@ button { font: inherit; cursor: pointer; }
     var f = faltas(estado);
     f.forEach(function (x) { erro(x[0], x[1]); });
     if (!f.length) return true;
-    var primeiro = f[0][0], alvo = $(primeiro) || document.querySelector('.msg[data-for="' + primeiro + '"]');
+    var primeiro = f[0][0], alvo = $('p-' + primeiro) || $(primeiro) || document.querySelector('.msg[data-for="' + primeiro + '"]');
     if (alvo && alvo.scrollIntoView) alvo.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    if (alvo && alvo.focus && $(primeiro)) alvo.focus({ preventScroll: true });
+    if (alvo && alvo.focus && ($('p-' + primeiro) || $(primeiro))) alvo.focus({ preventScroll: true });
     aviso('Faltam dados para salvar o relatório.');
     return false;
   }
@@ -1052,7 +1131,7 @@ button { font: inherit; cursor: pointer; }
       return 5.2 + linhas.length * 4.6;
     }
     var colW = CW / 2;
-    var h0 = Math.max(campo(M, y, colW, 'Projeto', estado.proj), campo(M + colW, y, colW, 'Colaborador', estado.nome.trim()));
+    var h0 = Math.max(campo(M, y, colW, 'Projeto', estado.proj), campo(M + colW, y, colW, 'Técnico de Campo', estado.nome.trim()));
     y += h0 + 4;
     var h1 = Math.max(campo(M, y, colW, 'Tipo de levantamento', estado.tipo), campo(M + colW, y, colW, 'Equipamento', estado.equip.trim()));
     y += h1 + 4;
@@ -1078,12 +1157,12 @@ button { font: inherit; cursor: pointer; }
     doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor.apply(doc, NAVY);
     doc.text('UTM WGS 84, zona ' + u.zona + ' ' + u.hemi + ':   E ' + fmt(u.e, 2) + ' m    N ' + fmt(u.n, 2) + ' m', M + 4, y + 25);
     doc.setFontSize(7.5); doc.setTextColor.apply(doc, CINZA);
-    var origem = estado.gpsFonte === 'gps' && estado.gpsHora ? 'Capturadas pelo GPS do aparelho em ' + dataHoraBR(estado.gpsHora) : estado.gpsFonte === 'manual' ? 'Coordenadas digitadas manualmente' : 'Coordenadas registradas no aparelho';
+    var origem = estado.gpsFonte === 'gps' && estado.gpsHora ? 'Posição aproximada pelo GPS do celular em ' + dataHoraBR(estado.gpsHora) + '. Não substitui o levantamento GNSS de precisão.' : estado.gpsFonte === 'manual' ? 'Coordenadas digitadas manualmente' : 'Coordenadas registradas no aparelho';
     doc.text(origem, M + 4, y + 29.2);
     doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor.apply(doc, NAVY);
     var tMaps = 'Abrir no Google Maps', wMaps = doc.getTextWidth(tMaps);
-    doc.textWithLink(tMaps, W - M - 4 - wMaps, y + 29.2, { url: linkMaps(c) });
-    doc.setDrawColor.apply(doc, NAVY); doc.setLineWidth(0.2); doc.line(W - M - 4 - wMaps, y + 29.8, W - M - 4, y + 29.8);
+    doc.textWithLink(tMaps, W - M - 4 - wMaps, y + 5.5, { url: linkMaps(c) });   // no topo do quadro, à direita
+    doc.setDrawColor.apply(doc, NAVY); doc.setLineWidth(0.2); doc.line(W - M - 4 - wMaps, y + 6.1, W - M - 4, y + 6.1);
     y += pH + 7;
 
     /* drenagem */
@@ -1467,6 +1546,7 @@ button { font: inherit; cursor: pointer; }
     if (l && l.listas) {
       listas = copiarListas(l.listas); metaListas = l.meta || null;
       if (l.extras) extras = copiarListas(l.extras);
+      if (l.removidos) removidos = copiarListas(l.removidos);
     } else {
       try { listas.equipamentos = unir(listas.equipamentos, JSON.parse(localStorage.getItem('m3e-equips') || '[]')); } catch (e) {}
       salvarListas();
@@ -1494,10 +1574,10 @@ button { font: inherit; cursor: pointer; }
   }
   // Item incluído no app vai para a fila "listas_pendentes"; o script da planilha o grava na planilha
   // e reenvia as listas a todos. Sem internet, o Firebase guarda e envia quando a conexão voltar.
-  function enviarParaPlanilha(lista, item) {
+  function enviarParaPlanilha(lista, item, acao) {
     try {
       window.M3E.db.collection('listas_pendentes').add({
-        lista: lista, item: item,
+        lista: lista, item: item, acao: acao === 'remover' ? 'remover' : 'incluir',
         por: (usuario && usuario.email) || '',
         em: firebase.firestore.FieldValue.serverTimestamp()
       }).then(function () { chamarPlanilha({ acao: 'item' }).catch(function () {}); })   // grava na planilha na hora
@@ -1527,9 +1607,9 @@ button { font: inherit; cursor: pointer; }
       fr.onload = function () { ok(String(fr.result).split(',')[1]); }; fr.onerror = fail; fr.readAsDataURL(b);
     });
   }
-  // Relatórios salvos vão sozinhos para a pasta "Relatórios de Campo" no Drive (Projeto / Data / Colaborador)
+  // Relatórios salvos vão sozinhos para a pasta "Relatórios de Campo" no Drive (Projeto / Data / Técnico de Campo)
   // quando há internet. Editar e salvar de novo substitui o PDF no Drive.
-  var sincronizando = false;
+  var sincronizando = false, erroDrive = '', erroAvisado = '';
   function pendentesDrive() { return indice.filter(function (m) { return !m.drive || m.drive < m.salvoEm; }); }
   function sincronizarDrive() {
     if (sincronizando || !URL_PLANILHA || !navigator.onLine || !usuario || !window.jspdf || !LOGO) return;
@@ -1553,12 +1633,17 @@ button { font: inherit; cursor: pointer; }
           enviados++;
           return dbSet('indice', indice);
         });
-      }).then(function () { setTimeout(proximo, 300); }).catch(function () { fim(); });
+      }).then(function () { setTimeout(proximo, 300); }).catch(function (e) { erroDrive = (e && e.message) || 'falha de conexão'; fim(); });
     }
     function fim() {
       sincronizando = false; atualizarBotoes();
       if (!$('panel-env').hidden) renderEnvio();
       if (enviados) aviso(enviados + (enviados === 1 ? ' relatório enviado' : ' relatórios enviados') + ' ao Drive da M3E.', 4000);
+      else if (erroDrive && erroDrive !== erroAvisado) {   // mostra cada erro novo uma vez; o app tenta de novo sozinho
+        erroAvisado = erroDrive;
+        aviso('Não foi possível enviar ao Drive: ' + erroDrive + '. O app tenta de novo sozinho.', 8000);
+      }
+      if (enviados) { erroDrive = ''; erroAvisado = ''; }
     }
     proximo();
   }
@@ -1586,7 +1671,10 @@ button { font: inherit; cursor: pointer; }
         var naPlanilha = {}; central[k].forEach(function (x) { naPlanilha[x.toLowerCase()] = 1; });
         // Item local que já entrou na planilha deixa de ser "extra".
         extras[k] = extras[k].filter(function (x) { return !naPlanilha[x.toLowerCase()]; });
-        listas[k] = unir(central[k], extras[k]);
+        // Remoção feita no app: some da tela já; quando sair da planilha, deixa de ser pendente.
+        var rem = {}; removidos[k].forEach(function (x) { rem[x.toLowerCase()] = 1; });
+        removidos[k] = removidos[k].filter(function (x) { return naPlanilha[x.toLowerCase()]; });
+        listas[k] = unir(central[k], extras[k]).filter(function (x) { return !rem[x.toLowerCase()]; });
       });
       metaListas = { origem: 'planilha', quando: quando };
       salvarListas(); montarSelects();
