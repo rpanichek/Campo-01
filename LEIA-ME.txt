@@ -1,4 +1,4 @@
-RELATÓRIO DE CAMPO M3E - app de coleta de dados de topografia (PWA)  -  versão 11
+RELATÓRIO DE CAMPO M3E - app de coleta de dados de topografia (PWA)  -  versão 12
 
 O QUE FAZ
 - Cada relatório tem: projeto, colaborador, tipo de levantamento, data, nome do vértice
@@ -52,7 +52,7 @@ PUBLICAR / ATUALIZAR NO GITHUB PAGES
    desta pasta, inclusive o novo logo-m3e.png. Confirme com Commit changes.
 2. Aguarde 1 a 2 minutos. Nos celulares, abra o app com internet; ele baixa a
    versão nova (se ainda aparecer a antiga, feche e abra de novo).
-3. Para conferir se atualizou, veja "Versão 11" no rodapé do app (fim da página).
+3. Para conferir se atualizou, veja "Versão 12" no rodapé do app (fim da página).
    Se ainda aparecer a antiga: feche o app por completo e abra de novo com internet.
 3b. Os nomes antigos nas listas (Emelid, Geodéciso) são corrigidos sozinhos para Emlid e Geodésicos.
    Os relatórios e as listas já salvos no aparelho são mantidos na atualização.
@@ -78,4 +78,4 @@ ATENÇÃO
 - Os relatórios ficam apenas no aparelho. Limpar os dados do navegador/app apaga tudo:
   envie os PDFs antes de limpar.
 - Ao alterar qualquer arquivo do app, aumente a versão em sw.js
-  (const VERSAO = 'm3e-relatorio-v12') para os celulares receberem a atualização.
+  (const VERSAO = 'm3e-relatorio-v13') para os celulares receberem a atualização.
