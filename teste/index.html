@@ -287,7 +287,7 @@ select { width: 100%; font: inherit; font-size: .9rem; color: var(--ink); backgr
       if (m) { $('login-erro').textContent = m; $('login-erro').hidden = false; }
     }).then(function () { b.disabled = false; });
   });
-  function sair() { pararUsuarios(); M3E.sair(); }
+  function sair() { M3E.sair(pararUsuarios); }
   $('btn-sair').addEventListener('click', sair);
   $('btn-trocar').addEventListener('click', sair);
 

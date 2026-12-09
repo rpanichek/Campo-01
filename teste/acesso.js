@@ -4,7 +4,7 @@
 (function () {
   'use strict';
   var M3E = window.M3E = window.M3E || {};
-  M3E.versao = '22';
+  M3E.versao = '23';
 
   var cfg = window.M3E_FIREBASE || {};
   M3E.configurado = !!(cfg.apiKey && cfg.projectId && window.firebase);
@@ -54,7 +54,52 @@
       throw e;
     });
   };
-  M3E.sair = function () { return auth ? auth.signOut() : Promise.resolve(); };
+  // Sair limpa o aparelho (pensado para celular compartilhado): relatórios, rascunho, perfil guardado e
+  // cache do banco. Se houver relatórios ainda não enviados ao Drive, pede confirmação antes.
+  // antes(): chamado só se a pessoa confirmar, antes do signOut (ex.: parar escutas do painel).
+  function relatoriosPendentes() {
+    return new Promise(function (ok) {
+      try {
+        var rq = indexedDB.open('m3e-relatorio', 1);
+        rq.onupgradeneeded = function () { rq.result.createObjectStore('kv'); };   // mesmo formato do Relatório
+        rq.onerror = function () { ok(0); };
+        rq.onsuccess = function () {
+          var b = rq.result;
+          try {
+            var tx = b.transaction(['kv']), qi = tx.objectStore('kv').get('indice');
+            tx.oncomplete = function () {
+              var n = (qi.result || []).filter(function (m) { return !m.drive || m.drive < m.salvoEm; }).length;
+              b.close(); ok(n);
+            };
+            tx.onerror = tx.onabort = function () { b.close(); ok(0); };
+          } catch (e) { b.close(); ok(0); }
+        };
+      } catch (e) { ok(0); }
+    });
+  }
+  function limparAparelho() {
+    var tarefas = [];
+    tarefas.push(new Promise(function (ok) {
+      try { var rq = indexedDB.deleteDatabase('m3e-relatorio'); rq.onsuccess = rq.onerror = rq.onblocked = function () { ok(); }; } catch (e) { ok(); }
+    }));
+    try {
+      Object.keys(localStorage).forEach(function (k) { if (k.indexOf('m3e-perfil:') === 0) localStorage.removeItem(k); });
+    } catch (e) {}
+    if (db) tarefas.push(db.terminate().then(function () { return db.clearPersistence(); }).catch(function () {}));
+    return Promise.all(tarefas);
+  }
+  M3E.sair = function (antes) {
+    return relatoriosPendentes().then(function (n) {
+      if (n && !window.confirm('Há ' + n + (n === 1 ? ' relatório que ainda não foi enviado' : ' relatórios que ainda não foram enviados') +
+        ' ao Drive neste aparelho.\n\nAo sair, os dados do app são apagados deste aparelho e esses relatórios serão perdidos. ' +
+        'Para não perder, toque em Cancelar, abra o Relatório de Campo com internet e aguarde o envio.\n\nSair e apagar mesmo assim?')) return false;
+      if (antes) { try { antes(); } catch (e) {} }
+      return (auth ? auth.signOut() : Promise.resolve()).then(limparAparelho).then(function () {
+        location.reload();   // recomeça com o banco limpo
+        return true;
+      });
+    });
+  };
 
   M3E.mensagemErro = function (e) {
     var c = (e && e.code) || '';

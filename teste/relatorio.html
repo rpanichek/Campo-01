@@ -359,7 +359,7 @@ button { font: inherit; cursor: pointer; }
     <button id="btn-clear" class="btn danger" type="button">Limpar dados deste ponto</button>
   </section>
 
-  <div class="foot"><span id="saved">Rascunho salvo automaticamente neste aparelho.</span><span>Versão 22</span></div>
+  <div class="foot"><span id="saved">O rascunho é guardado automaticamente neste aparelho.</span><span>Versão 23</span></div>
 </main>
 
 <div class="bar">
@@ -480,6 +480,7 @@ button { font: inherit; cursor: pointer; }
         tx.objectStore('kv').put(v, k);
         tx.oncomplete = function () { ok(true); };
         tx.onerror = function () { ok(false); };
+        tx.onabort = function () { ok(false); };   // aparelho sem espaço: a gravação é abortada sem erro de requisição
       } catch (e) { ok(false); }
     });
   }
@@ -491,16 +492,21 @@ button { font: inherit; cursor: pointer; }
         tx.objectStore('kv').delete(k);
         tx.oncomplete = function () { ok(true); };
         tx.onerror = function () { ok(false); };
+        tx.onabort = function () { ok(false); };
       } catch (e) { ok(false); }
     });
   }
-  var tSalvar = null;
+  var tSalvar = null, rascunhoFalhou = false, edicoes = 0;
+  var MSG_SEM_ESPACO = 'Não foi possível gravar neste aparelho (armazenamento cheio?). Libere espaço ou envie e exclua relatórios antigos.';
   function persistirRascunho() {
     return dbSet('rascunho', estado).then(function (okk) {
-      $('saved').textContent = okk ? 'Rascunho salvo automaticamente neste aparelho.' : 'Não foi possível guardar o rascunho neste aparelho.';
+      $('saved').textContent = okk ? 'Rascunho salvo automaticamente neste aparelho.' : 'Atenção: o rascunho NÃO foi guardado neste aparelho.';
+      if (!okk && !rascunhoFalhou) aviso(MSG_SEM_ESPACO, 8000);   // avisa uma vez por falha seguida
+      rascunhoFalhou = !okk;
     });
   }
   function agendarSalvar() {
+    edicoes++;
     if (estado.id) estado.sujo = true;
     atualizarBotoes();
     clearTimeout(tSalvar); tSalvar = setTimeout(persistirRascunho, 400);
@@ -1105,16 +1111,21 @@ button { font: inherit; cursor: pointer; }
 
   /* ---------- Relatórios salvos ---------- */
   var indice = [];   // metadados dos relatórios salvos, do mais recente para o mais antigo
-  function novoId() { return 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
-  function metaDe(r) { return { id: r.id, vert: r.vert || '', proj: r.proj, nome: r.nome, tipo: r.tipo, equip: r.equip, data: r.data, nFotos: r.fotos.length, salvoEm: r.salvoEm, rev: r.rev || 0 }; }
+  function novoId() {   // difícil de adivinhar: o id também identifica o relatório no Drive
+    var s = '', a = new Uint8Array(8), c = 'abcdefghijklmnopqrstuvwxyz0123456789';
+    try { crypto.getRandomValues(a); } catch (e) { for (var i = 0; i < 8; i++) a[i] = Math.random() * 256; }
+    for (var j = 0; j < 8; j++) s += c[a[j] % 36];
+    return 'r' + Date.now().toString(36) + s;
+  }
+  function metaDe(r) { return { id: r.id, vert: r.vert || '', proj: r.proj, nome: r.nome, tipo: r.tipo, equip: r.equip, data: r.data, nFotos: (r.fotos || []).length, salvoEm: r.salvoEm, rev: r.rev || 0, uid: r.uid || '' }; }
   function hhmm(ts) { var d = new Date(ts), p = function (n) { return String(n).padStart(2, '0'); }; return p(d.getHours()) + ':' + p(d.getMinutes()); }
   function salvoELimpo() { return !!estado.id && !estado.sujo; }
   function atualizarBotoes() {
     mostrarDren();
     var salvo = salvoELimpo(), st = $('status-rel');
     document.querySelectorAll('[data-acao="salvar"]').forEach(function (b) {
-      b.textContent = !estado.id ? 'Salvar relatório' : (estado.sujo ? 'Salvar alterações' : 'Relatório salvo');
-      b.disabled = salvo;
+      b.textContent = salvando ? 'Salvando…' : !estado.id ? 'Salvar relatório' : (estado.sujo ? 'Salvar alterações' : 'Relatório salvo');
+      b.disabled = salvo || salvando;
     });
     $('btn-new').disabled = !salvo; $('btn-new').className = 'btn' + (salvo ? ' primary' : '');
     $('btn-clear').hidden = !!estado.id;
@@ -1126,25 +1137,35 @@ button { font: inherit; cursor: pointer; }
       st.textContent = 'Relatório' + (estado.rev ? ' (revisão ' + sufixoRev(estado).slice(1) + ')' : '') + ' salvo às ' + hhmm(estado.salvoEm) + (mm && mm.drive >= mm.salvoEm ? ' e enviado ao Drive' : (URL_PLANILHA ? ' (vai para o Drive quando houver internet)' : '')) + '. Já pode iniciar o próximo.';
     }
   }
+  var salvando = false;
   function salvarRelatorio() {
+    if (salvando) return;   // toque duplo: ignora até terminar a gravação
     if (!validar()) return;
     // Revisão: se a versão anterior já está no Drive, esta edição vira a próxima (_R01, _R02…) e a anterior
     // fica guardada no Drive. Se a anterior ainda não subiu, a edição só a substitui.
     var ant = null; indice.forEach(function (m) { if (m.id === estado.id) ant = m; });
     var rev = estado.id ? (estado.rev || 0) : 0;   // relatório novo sempre começa sem sufixo
     if (ant && ant.drive && ant.drive >= ant.salvoEm) rev++;
-    var rec = Object.assign({}, estado, { id: estado.id || novoId(), salvoEm: Date.now(), sujo: false, rev: rev });
+    var rec = Object.assign({}, estado, { id: estado.id || novoId(), salvoEm: Date.now(), sujo: false, rev: rev,
+      uid: estado.uid || (usuario && usuario.uid) || '' });   // dono do relatório (aparelho compartilhado)
+    var edicoesAntes = edicoes;
+    salvando = true;
+    document.querySelectorAll('[data-acao="salvar"]').forEach(function (b) { b.disabled = true; b.textContent = 'Salvando…'; });
     dbSet('r:' + rec.id, rec).then(function (ok) {
-      if (!ok) { aviso('Não foi possível salvar neste aparelho. Verifique o armazenamento do navegador.', 7000); return; }
-      estado.rev = rec.rev;
+      salvando = false;
+      if (!ok) { atualizarBotoes(); aviso(MSG_SEM_ESPACO, 9000); return; }
+      estado.rev = rec.rev; estado.uid = rec.uid;
       indice = indice.filter(function (m) { return m.id !== rec.id; });
       indice.unshift(metaDe(rec));
-      dbSet('indice', indice);
-      estado.id = rec.id; estado.salvoEm = rec.salvoEm; estado.sujo = false;
-      persistirRascunho(); atualizarBotoes();
-      aviso('Relatório salvo. Total de relatórios salvos: ' + indice.length + '.', 5000);
-      setTimeout(sincronizarDrive, 1500);
-    });
+      estado.id = rec.id; estado.salvoEm = rec.salvoEm;
+      estado.sujo = edicoes !== edicoesAntes;   // editou durante a gravação: continua com alterações a salvar
+      return dbSet('indice', indice).then(function (okI) {
+        persistirRascunho(); atualizarBotoes();
+        if (!okI) aviso('Relatório salvo, mas a lista de relatórios não foi atualizada (armazenamento cheio?). Libere espaço.', 9000);
+        else aviso('Relatório salvo. Total de relatórios salvos: ' + indice.length + '.', 5000);
+        setTimeout(sincronizarDrive, 1500);
+      });
+    }).catch(function () { salvando = false; atualizarBotoes(); });
   }
   document.querySelectorAll('[data-acao="salvar"]').forEach(function (b) { b.addEventListener('click', salvarRelatorio); });
 
@@ -1256,8 +1277,10 @@ button { font: inherit; cursor: pointer; }
   var anulacoes = [];
   function excluirSalvo(id) {
     clearTimeout(tExcluir); excluirArmado = null;
-    var m0 = null; indice.forEach(function (m) { if (m.id === id) m0 = m; });
-    if (m0 && (m0.drive || sincronizando) && anulacoes.indexOf(id) < 0) { anulacoes.push(id); dbSet('anular', anulacoes); }
+    // Sempre avisa o Drive: uma revisão anterior (ou um envio interrompido) pode já estar lá.
+    // Se não houver nada, o script responde "0 arquivos" sem custo.
+    if (URL_PLANILHA && anulacoes.indexOf(id) < 0) { anulacoes.push(id); dbSet('anular', anulacoes); }
+    delete falhasDrive[id];   // a espera por erro do envio não vale para a anulação
     dbDel('r:' + id).then(function () {
       indice = indice.filter(function (m) { return m.id !== id; });
       dbSet('indice', indice); delete selEnv[id];
@@ -1269,7 +1292,7 @@ button { font: inherit; cursor: pointer; }
 
   function obterRelatorio(id) {
     if (id === 'atual' || id === estado.id) { daTela(); return Promise.resolve(estado); }
-    return dbGet('r:' + id);
+    return dbGet('r:' + id).then(function (r) { return r ? Object.assign(vazio(), r) : r; });
   }
   function gerarArquivos(ids, formato, progresso) {
     return new Promise(function (ok, fail) {
@@ -1456,24 +1479,30 @@ button { font: inherit; cursor: pointer; }
   /* ---------- Planilha e Drive (App da Web do Google Apps Script) ---------- */
   // Endereço do App da Web publicado no script da planilha "Listas - Relatório de Campo".
   var URL_PLANILHA = 'https://script.google.com/macros/s/AKfycbwQBO8Dx7zY4aL5EUeG9ADMkcQDh0NNGhP9NweLAxBZIJFp4EFlhL9z1Tn_ZcmxlvtN/exec';
+  function erroRede(msg) { var e = new Error(msg); e.rede = true; return e; }   // problema de conexão: vale para a fila toda
   function chamarPlanilha(dados) {
-    if (!URL_PLANILHA || !navigator.onLine) return Promise.reject(new Error('offline'));
+    if (!URL_PLANILHA || !navigator.onLine) return Promise.reject(erroRede('offline'));
     var u = window.M3E.auth && window.M3E.auth.currentUser;
-    if (!u) return Promise.reject(new Error('sem login'));
+    if (!u) return Promise.reject(erroRede('sem login'));
     var ctl = window.AbortController ? new AbortController() : null, tempo = null;
     return u.getIdToken().then(function (token) {
       dados.token = token;
-      if (ctl) tempo = setTimeout(function () { ctl.abort(); }, 120000);   // não deixa um envio travado para sempre
+      var corpo = JSON.stringify(dados);
+      // Não deixa um envio travado para sempre, mas dá tempo a PDFs grandes em rede lenta:
+      // 1 min + 30 s por MB (mínimo 2 min, máximo 15 min).
+      var limite = Math.min(900000, Math.max(120000, 60000 + 30000 * corpo.length / 1048576));
+      if (ctl) tempo = setTimeout(function () { ctl.abort(); }, limite);
       // text/plain evita a checagem prévia de CORS; o script lê o JSON do corpo.
-      return fetch(URL_PLANILHA, { method: 'POST', body: JSON.stringify(dados), redirect: 'follow', signal: ctl ? ctl.signal : undefined });
-    }).then(function (r) {
+      return fetch(URL_PLANILHA, { method: 'POST', body: corpo, redirect: 'follow', signal: ctl ? ctl.signal : undefined });
+    }, function () { throw erroRede('login expirado, abra o app com internet'); }).then(function (r) {
       clearTimeout(tempo);
       return r.text().then(function (t) {
         try { return JSON.parse(t); } catch (e) { throw new Error('resposta inesperada do Google (HTTP ' + r.status + ')'); }
       });
     }, function (e) {
       clearTimeout(tempo);
-      throw new Error(e && e.name === 'AbortError' ? 'o Google demorou demais para responder' : 'sem conexão com o Google (' + ((e && e.message) || 'falha') + ')');
+      if (e && e.rede) throw e;
+      throw erroRede(e && e.name === 'AbortError' ? 'o Google demorou demais para responder' : 'sem conexão com o Google (' + ((e && e.message) || 'falha') + ')');
     }).then(function (j) {
       if (!j || !j.ok) throw new Error((j && j.erro) || 'resposta inválida');
       return j;
@@ -1488,7 +1517,19 @@ button { font: inherit; cursor: pointer; }
   // Relatórios salvos vão sozinhos para a pasta "Relatórios de Campo" no Drive (Projeto / Data / Técnico de Campo)
   // quando há internet. Editar e salvar de novo substitui o PDF no Drive.
   var sincronizando = false, erroDrive = '', erroAvisado = '';
-  function pendentesDrive() { return indice.filter(function (m) { return !m.drive || m.drive < m.salvoEm; }); }
+  var LIMITE_PDF_MB = 30;   // acima disso o Google recusa ou demora demais
+  // Falhas por relatório: { id: { n, prox, erro } }. Um relatório com problema espera (2, 4, 8… até 60 min)
+  // e não trava os outros da fila. Fica só na memória: reabrir o app tenta tudo de novo.
+  var falhasDrive = {};
+  function doUsuarioAtual(m) { return !m.uid || !usuario || m.uid === usuario.uid; }   // aparelho compartilhado
+  function pendentesDrive() { return indice.filter(function (m) { return (!m.drive || m.drive < m.salvoEm) && doUsuarioAtual(m); }); }
+  function podeTentar(id) { var f = falhasDrive[id]; return !f || Date.now() >= f.prox; }
+  function marcarFalha(id, msg) {
+    var f = falhasDrive[id] || { n: 0 };
+    f.n++; f.erro = String(msg).replace(/\.$/, ''); f.prox = Date.now() + Math.min(60, Math.pow(2, f.n)) * 60000;
+    falhasDrive[id] = f;
+  }
+  function erroGeral(e) { return !!(e && (e.rede || /login|sem acesso/i.test(e.message || ''))); }   // afeta todos: para a fila
   function statusDrive(t) { var el = $('drive-status'); if (el) el.textContent = t; }
   function motivoParado() {
     if (sincronizando) return 'Envio ao Drive em andamento…';
@@ -1502,56 +1543,83 @@ button { font: inherit; cursor: pointer; }
     manual = manual === true;
     var motivo = motivoParado();
     if (motivo) { statusDrive(motivo); if (manual) aviso(motivo, 6000); return; }
-    var fila = pendentesDrive().slice().reverse();   // do mais antigo ao mais recente
-    if (!fila.length && !anulacoes.length) {
-      statusDrive('Todos os relatórios salvos já estão no Drive.');
+    var fila = pendentesDrive().slice().reverse().filter(function (m) { return podeTentar(m.id); });   // do mais antigo ao mais recente
+    var filaA = anulacoes.filter(podeTentar);
+    if (!fila.length && !filaA.length) {
+      if (!pendentesDrive().length && !anulacoes.length) statusDrive('Todos os relatórios salvos já estão no Drive.');
       if (manual) aviso('Todos os relatórios salvos já estão no Drive.', 4000);
       return;
     }
     sincronizando = true;
     erroDrive = ''; if (manual) erroAvisado = '';
-    var enviados = 0, total = fila.length;
+    var enviados = 0;
     statusDrive('Atualizando o Drive…');
+    function falhou(id, e) {   // erro de um relatório só: anota, espera e segue com os outros
+      if (erroGeral(e)) { erroDrive = (e && e.message) || 'falha de conexão'; fim(); return; }
+      marcarFalha(id, (e && e.message) || 'erro');
+      setTimeout(proximo, 300);
+    }
     function proximo() {
       if (!navigator.onLine) return fim();
-      if (anulacoes.length) {   // relatórios excluídos no app: no Drive ganham o sufixo _anulado
-        var idA = anulacoes[0];
+      if (filaA.length) {   // relatórios excluídos no app: no Drive ganham o sufixo _anulado
+        var idA = filaA.shift();
         chamarPlanilha({ acao: 'anular', id: idA }).then(function () {
-          anulacoes = anulacoes.filter(function (x) { return x !== idA; });
+          anulacoes = anulacoes.filter(function (x) { return x !== idA; }); delete falhasDrive[idA];
           return dbSet('anular', anulacoes);
-        }).then(function () { setTimeout(proximo, 300); }).catch(function (e) { erroDrive = (e && e.message) || 'falha de conexão'; fim(); });
+        }).then(function () { setTimeout(proximo, 300); }, function (e) {
+          if (/pertence a outro/i.test((e && e.message) || '')) {   // recusa definitiva: sai da fila
+            anulacoes = anulacoes.filter(function (x) { return x !== idA; }); dbSet('anular', anulacoes);
+            setTimeout(proximo, 300); return;
+          }
+          falhou(idA, e);
+        });
         return;
       }
       if (!fila.length) return fim();
       var m = fila.shift();
       dbGet('r:' + m.id).then(function (r) {
         if (!r) return null;
+        r = Object.assign(vazio(), r);   // registros antigos sem algum campo não quebram o PDF
         var pdf;
         try { pdf = montarPDF(r).output('blob'); } catch (e) { throw new Error('falha ao gerar o PDF (' + ((e && e.message) || e) + ')'); }
+        if (pdf.size > LIMITE_PDF_MB * 1048576) {
+          throw new Error('PDF com ' + Math.round(pdf.size / 1048576) + ' MB passa do limite de ' + LIMITE_PDF_MB + ' MB (reduza o número de fotos)');
+        }
         return blobBase64(pdf).then(function (b64) {
+          pdf = null;
           return chamarPlanilha({
             acao: 'relatorio', id: r.id, proj: r.proj, data: r.data, nome: limpaItem(r.nome),
             arquivo: nomeArquivo(r), rev: r.rev || 0, pdf: b64
           });
         }).then(function () {
           indice.forEach(function (x) { if (x.id === m.id && x.salvoEm === m.salvoEm) x.drive = Date.now(); });
+          delete falhasDrive[m.id];
           enviados++;
           return dbSet('indice', indice);
         });
-      }).then(function () { setTimeout(proximo, 300); }).catch(function (e) { erroDrive = (e && e.message) || 'falha de conexão'; fim(); });
+      }).then(function () { setTimeout(proximo, 300); }, function (e) { falhou(m.id, e); });
     }
     function fim() {
       sincronizando = false; atualizarBotoes();
       if (!$('panel-env').hidden) renderEnvio();
       var falta = pendentesDrive().length + anulacoes.length;
+      var comProblema = Object.keys(falhasDrive).filter(function (id) {
+        return anulacoes.indexOf(id) >= 0 || pendentesDrive().some(function (m) { return m.id === id; });
+      });
+      if (!erroDrive && comProblema.length) {
+        var f0 = falhasDrive[comProblema[0]];
+        erroDrive = (comProblema.length === 1 ? '1 relatório' : comProblema.length + ' relatórios') + ' com problema (' + f0.erro +
+          '); nova tentativa às ' + hhmm(f0.prox);
+      }
       statusDrive(erroDrive ? 'Último envio ao Drive falhou: ' + erroDrive + '.' + (falta ? ' Faltam ' + falta + '.' : '')
         : falta ? 'Faltam ' + falta + ' relatório(s) para o Drive.' : 'Todos os relatórios salvos já estão no Drive.');
       if (enviados) aviso(enviados + (enviados === 1 ? ' relatório enviado' : ' relatórios enviados') + ' ao Drive da M3E.', 4000);
-      if (erroDrive && erroDrive !== erroAvisado) {   // mostra cada erro novo uma vez; o app tenta de novo sozinho
-        erroAvisado = erroDrive;
+      var chaveErro = erroDrive.replace(/; nova tentativa.*$/, '');
+      if (erroDrive && chaveErro !== erroAvisado && !enviados) {   // mostra cada erro novo uma vez; o app tenta de novo sozinho
+        erroAvisado = chaveErro;
         aviso('Não foi possível enviar ao Drive: ' + erroDrive + '. O app tenta de novo sozinho.', 8000);
       }
-      if (enviados) { erroDrive = ''; erroAvisado = ''; }
+      if (enviados) erroDrive = '';
     }
     proximo();
   }
