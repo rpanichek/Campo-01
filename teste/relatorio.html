@@ -98,7 +98,7 @@ section.card > h2 { margin: 0; font-size: .75rem; letter-spacing: .08em; text-tr
 
 label.lbl, .lbl { display: block; font-size: .82rem; font-weight: 600; margin-bottom: 6px; }
 .lbl small { font-weight: 400; color: var(--muted); }
-input[type=text], input[type=number], input[type=date], select, textarea {
+input[type=text], input[type=search], input[type=number], input[type=date], select, textarea {
   width: 100%; font: inherit; color: var(--ink); background: var(--field);
   border: 1.5px solid var(--line); border-radius: 10px; padding: 12px; min-height: 48px;
   appearance: none; -webkit-appearance: none;
@@ -127,6 +127,8 @@ button { font: inherit; cursor: pointer; }
 .gps-box { display: grid; gap: 10px; }
 .gps-readout { font-family: var(--mono); font-size: .82rem; background: var(--field); border: 1.5px dashed var(--line); border-radius: 10px; padding: 10px 12px; color: var(--muted); overflow-wrap: anywhere; }
 .gps-readout b { color: var(--ink); font-weight: 600; }
+.gps-readout a { color: var(--teal); font-weight: 700; font-family: inherit; }
+.busca { margin-bottom: 8px; min-height: 42px !important; padding: 9px 12px 9px 36px !important; background: var(--field) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") no-repeat 12px 50% !important; }
 .acc-good { color: var(--ok); } .acc-bad { color: var(--danger); }
 
 .photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
@@ -351,7 +353,7 @@ button { font: inherit; cursor: pointer; }
     <button id="btn-clear" class="btn danger" type="button">Limpar dados deste ponto</button>
   </section>
 
-  <div class="foot"><span id="saved">Rascunho salvo automaticamente neste aparelho.</span><span>Versão 15</span></div>
+  <div class="foot"><span id="saved">Rascunho salvo automaticamente neste aparelho.</span><span>Versão 16</span></div>
 </main>
 
 <div class="bar">
@@ -545,12 +547,22 @@ button { font: inherit; cursor: pointer; }
     });
     return out;
   }
+  // Texto digitado no campo de pesquisa de cada lista (filtra as opções do seletor).
+  var filtros = { projetos: '', colaboradores: '', tipos: '', equipamentos: '' };
   function montarSelect(c) {
     var sel = $(c.id), atual = estado[c.est] || '', itens = listas[c.lista].slice();
     if (atual && itens.indexOf(atual) < 0) itens.unshift(atual);
+    var termos = normaliza(filtros[c.lista]).split(' ').filter(Boolean);
+    if (termos.length) {
+      itens = itens.filter(function (x) {
+        var n = normaliza(x);
+        return x === atual || termos.every(function (t) { return n.indexOf(t) >= 0; });
+      });
+    }
     sel.innerHTML = '';
     function opt(v, t) { var o = document.createElement('option'); o.value = v; o.textContent = t; sel.appendChild(o); }
-    opt('', 'Selecione…');
+    var achados = itens.filter(function (x) { return x !== atual || !termos.length; }).length;
+    opt('', termos.length ? (achados ? achados + (achados === 1 ? ' item encontrado' : ' itens encontrados') + ' · selecione…' : 'Nenhum item encontrado') : 'Selecione…');
     itens.forEach(function (x) { opt(x, x); });
     if (podeConfigurar) opt('__novo__', '+ Adicionar novo item…');   // só Configuração ou administrador inclui itens
     sel.value = atual;
@@ -626,6 +638,20 @@ button { font: inherit; cursor: pointer; }
   /* ---------- Seleção e inclusão de itens nas listas ---------- */
   CAMPOS.forEach(function (c) {
     var sel = $(c.id), linha = $('add-' + c.lista), inp = $('n-' + c.lista);
+    // Campo de pesquisa acima do seletor: filtra a lista; com um único resultado, já seleciona.
+    var busca = document.createElement('input');
+    busca.type = 'search'; busca.className = 'busca'; busca.autocomplete = 'off'; busca.enterKeyHint = 'search';
+    busca.placeholder = 'Pesquisar ' + NOMES[c.lista].toLowerCase() + '…';
+    busca.setAttribute('aria-label', 'Pesquisar em ' + NOMES[c.lista]);
+    sel.parentNode.insertBefore(busca, sel);
+    busca.addEventListener('input', function () {
+      filtros[c.lista] = busca.value; montarSelect(c);
+      var reais = Array.prototype.filter.call(sel.options, function (o) { return o.value && o.value !== '__novo__'; });
+      if (busca.value.trim() && reais.length === 1 && sel.value !== reais[0].value) {
+        sel.value = reais[0].value; linha.hidden = true; estado[c.est] = sel.value; limparErro(c.id); agendarSalvar();
+      }
+    });
+    busca.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); busca.blur(); try { sel.focus(); } catch (x) {} } });
     function fechar() { linha.hidden = true; inp.value = ''; montarSelect(c); }
     function confirmar() {
       if (!podeConfigurar) { fechar(); return; }
@@ -825,6 +851,8 @@ button { font: inherit; cursor: pointer; }
     return { lat: la, lon: lo };
   }
   function coordsValidas() { return coordsDe(estado); }
+  // Link universal do Google Maps (abre o app no celular) com um alfinete na coordenada.
+  function linkMaps(c) { return 'https://www.google.com/maps/search/?api=1&query=' + c.lat.toFixed(7) + ',' + c.lon.toFixed(7); }
   function mostrarGPS() {
     var box = $('gps-out'), c = coordsValidas();
     if (!c) {
@@ -840,6 +868,7 @@ button { font: inherit; cursor: pointer; }
     } else if (estado.gpsFonte === 'manual') {
       html += '<br>Digitadas manualmente';
     }
+    html += '<br><a href="' + linkMaps(c) + '" target="_blank" rel="noopener">Abrir o local no Google Maps ↗</a>';
     box.innerHTML = html;
   }
   var watchId = null, gpsTimer = null;
@@ -1051,6 +1080,10 @@ button { font: inherit; cursor: pointer; }
     doc.setFontSize(7.5); doc.setTextColor.apply(doc, CINZA);
     var origem = estado.gpsFonte === 'gps' && estado.gpsHora ? 'Capturadas pelo GPS do aparelho em ' + dataHoraBR(estado.gpsHora) : estado.gpsFonte === 'manual' ? 'Coordenadas digitadas manualmente' : 'Coordenadas registradas no aparelho';
     doc.text(origem, M + 4, y + 29.2);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor.apply(doc, NAVY);
+    var tMaps = 'Abrir no Google Maps', wMaps = doc.getTextWidth(tMaps);
+    doc.textWithLink(tMaps, W - M - 4 - wMaps, y + 29.2, { url: linkMaps(c) });
+    doc.setDrawColor.apply(doc, NAVY); doc.setLineWidth(0.2); doc.line(W - M - 4 - wMaps, y + 29.8, W - M - 4, y + 29.8);
     y += pH + 7;
 
     /* drenagem */
@@ -1152,7 +1185,10 @@ button { font: inherit; cursor: pointer; }
     $('btn-send').textContent = 'Enviar' + (indice.length ? ' (' + indice.length + ')' : '');
     if (!estado.id) st.textContent = 'Este relatório ainda não foi salvo.';
     else if (estado.sujo) st.textContent = 'Há alterações não salvas neste relatório.';
-    else st.textContent = 'Relatório salvo às ' + hhmm(estado.salvoEm) + '. Já pode iniciar o próximo.';
+    else {
+      var mm = null; indice.forEach(function (x) { if (x.id === estado.id) mm = x; });
+      st.textContent = 'Relatório salvo às ' + hhmm(estado.salvoEm) + (mm && mm.drive >= mm.salvoEm ? ' e enviado ao Drive' : (URL_PLANILHA ? ' (vai para o Drive quando houver internet)' : '')) + '. Já pode iniciar o próximo.';
+    }
   }
   function salvarRelatorio() {
     if (!validar()) return;
@@ -1165,6 +1201,7 @@ button { font: inherit; cursor: pointer; }
       estado.id = rec.id; estado.salvoEm = rec.salvoEm; estado.sujo = false;
       persistirRascunho(); atualizarBotoes();
       aviso('Relatório salvo. Total de relatórios salvos: ' + indice.length + '.', 5000);
+      setTimeout(sincronizarDrive, 1500);
     });
   }
   document.querySelectorAll('[data-acao="salvar"]').forEach(function (b) { b.addEventListener('click', salvarRelatorio); });
@@ -1224,7 +1261,8 @@ button { font: inherit; cursor: pointer; }
       cb.addEventListener('change', function () { selEnv[it.id] = cb.checked; contarEnvio(); });
       var t1 = document.createElement('b'), t2 = document.createElement('small');
       t1.textContent = (it.m.vert || 'Sem vértice') + ' · ' + (it.m.proj || 'Sem projeto');
-      t2.textContent = [it.m.nome, it.m.tipo, it.m.equip, it.m.data ? dataBR(it.m.data) : '', it.m.nFotos + (it.m.nFotos === 1 ? ' foto' : ' fotos')].filter(Boolean).join(' · ');
+      t2.textContent = [it.m.nome, it.m.tipo, it.m.equip, it.m.data ? dataBR(it.m.data) : '', it.m.nFotos + (it.m.nFotos === 1 ? ' foto' : ' fotos'),
+        it.m.drive && it.m.drive >= it.m.salvoEm ? 'no Drive ✓' : ''].filter(Boolean).join(' · ');
       tx.appendChild(t1); tx.appendChild(t2);
       if (it.tag || !it.ok) {
         var tg = document.createElement('em'); tg.className = 'tag';
@@ -1462,13 +1500,75 @@ button { font: inherit; cursor: pointer; }
         lista: lista, item: item,
         por: (usuario && usuario.email) || '',
         em: firebase.firestore.FieldValue.serverTimestamp()
-      }).catch(function () { aviso('Não foi possível enviar o item à planilha. Ele continua neste aparelho.', 6000); });
+      }).then(function () { chamarPlanilha({ acao: 'item' }).catch(function () {}); })   // grava na planilha na hora
+        .catch(function () { aviso('Não foi possível enviar o item à planilha. Ele continua neste aparelho.', 6000); });
     } catch (e) {}
   }
+
+  /* ---------- Planilha e Drive (App da Web do Google Apps Script) ---------- */
+  // Endereço do App da Web publicado no script da planilha "Listas - Relatório de Campo".
+  var URL_PLANILHA = 'https://script.google.com/macros/s/AKfycbwQBO8Dx7zY4aL5EUeG9ADMkcQDh0NNGhP9NweLAxBZIJFp4EFlhL9z1Tn_ZcmxlvtN/exec';
+  function chamarPlanilha(dados) {
+    if (!URL_PLANILHA || !navigator.onLine) return Promise.reject(new Error('offline'));
+    var u = window.M3E.auth && window.M3E.auth.currentUser;
+    if (!u) return Promise.reject(new Error('sem login'));
+    return u.getIdToken().then(function (token) {
+      dados.token = token;
+      // text/plain evita a checagem prévia de CORS; o script lê o JSON do corpo.
+      return fetch(URL_PLANILHA, { method: 'POST', body: JSON.stringify(dados), redirect: 'follow' });
+    }).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j || !j.ok) throw new Error((j && j.erro) || 'resposta inválida');
+      return j;
+    });
+  }
+  function blobBase64(b) {
+    return new Promise(function (ok, fail) {
+      var fr = new FileReader();
+      fr.onload = function () { ok(String(fr.result).split(',')[1]); }; fr.onerror = fail; fr.readAsDataURL(b);
+    });
+  }
+  // Relatórios salvos vão sozinhos para a pasta "Relatórios de Campo" no Drive (Projeto / Data / Colaborador)
+  // quando há internet. Editar e salvar de novo substitui o PDF no Drive.
+  var sincronizando = false;
+  function pendentesDrive() { return indice.filter(function (m) { return !m.drive || m.drive < m.salvoEm; }); }
+  function sincronizarDrive() {
+    if (sincronizando || !URL_PLANILHA || !navigator.onLine || !usuario || !window.jspdf || !LOGO) return;
+    var fila = pendentesDrive().slice().reverse();   // do mais antigo ao mais recente
+    if (!fila.length) return;
+    sincronizando = true;
+    var enviados = 0;
+    function proximo() {
+      if (!fila.length || !navigator.onLine) { return fim(); }
+      var m = fila.shift();
+      dbGet('r:' + m.id).then(function (r) {
+        if (!r) return null;
+        var pdf = montarPDF(r).output('blob');
+        return blobBase64(pdf).then(function (b64) {
+          return chamarPlanilha({
+            acao: 'relatorio', id: r.id, proj: r.proj, data: r.data, nome: limpaItem(r.nome),
+            arquivo: nomeArquivo(r), pdf: b64
+          });
+        }).then(function () {
+          indice.forEach(function (x) { if (x.id === m.id && x.salvoEm === m.salvoEm) x.drive = Date.now(); });
+          enviados++;
+          return dbSet('indice', indice);
+        });
+      }).then(function () { setTimeout(proximo, 300); }).catch(function () { fim(); });
+    }
+    function fim() {
+      sincronizando = false; atualizarBotoes();
+      if (!$('panel-env').hidden) renderEnvio();
+      if (enviados) aviso(enviados + (enviados === 1 ? ' relatório enviado' : ' relatórios enviados') + ' ao Drive da M3E.', 4000);
+    }
+    proximo();
+  }
+  window.addEventListener('online', function () { setTimeout(sincronizarDrive, 2000); });
+  setInterval(sincronizarDrive, 120000);
   window.M3E.exigirModulo('relatorio').then(function (info) {
     aplicarNivel(info);
     $('guarda').remove();
     inicio.then(escutarListasCentrais);
+    inicio.then(function () { setTimeout(sincronizarDrive, 4000); });
   });
 
   /* ---------- Listas da planilha Google (Firestore config/relatorio) ---------- */
