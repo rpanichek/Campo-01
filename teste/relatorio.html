@@ -351,7 +351,7 @@ button { font: inherit; cursor: pointer; }
     <button id="btn-clear" class="btn danger" type="button">Limpar dados deste ponto</button>
   </section>
 
-  <div class="foot"><span id="saved">Rascunho salvo automaticamente neste aparelho.</span><span>Versão 13</span></div>
+  <div class="foot"><span id="saved">Rascunho salvo automaticamente neste aparelho.</span><span>Versão 14</span></div>
 </main>
 
 <div class="bar">
@@ -531,7 +531,10 @@ button { font: inherit; cursor: pointer; }
   function corrige(t) { return Object.prototype.hasOwnProperty.call(CORRECOES, t) ? CORRECOES[t] : t; }
   function copiarListas(o) { var r = {}; Object.keys(NOMES).forEach(function (k) { r[k] = unir([], (o[k] || []).map(corrige)); }); return r; }
   var listas = copiarListas(LISTAS_PADRAO), metaListas = null;
-  function salvarListas() { return dbSet('listas', { listas: listas, meta: metaListas }); }
+  // Itens incluídos neste aparelho por "+ Adicionar novo item", guardados à parte para não sumirem
+  // quando chega uma versão nova das listas da planilha Google.
+  var extras = { projetos: [], colaboradores: [], tipos: [], equipamentos: [] };
+  function salvarListas() { return dbSet('listas', { listas: listas, meta: metaListas, extras: extras }); }
   function limpaItem(t) { return String(t == null ? '' : t).replace(/\s+/g, ' ').trim(); }
   function normaliza(t) { return limpaItem(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
   function unir(base, extra) {
@@ -629,7 +632,7 @@ button { font: inherit; cursor: pointer; }
       if (!v) { inp.focus(); return; }
       var existente = null;
       listas[c.lista].forEach(function (x) { if (x.toLowerCase() === v.toLowerCase()) existente = x; });
-      if (!existente) { listas[c.lista].push(v); salvarListas(); }
+      if (!existente) { listas[c.lista].push(v); extras[c.lista] = unir(extras[c.lista], [v]); salvarListas(); }
       estado[c.est] = existente || v; linha.hidden = true; inp.value = '';
       montarSelect(c); limparErro(c.id); agendarSalvar();
       aviso(existente ? 'Esse item já existia e foi selecionado.' : 'Item adicionado à lista.');
@@ -660,9 +663,11 @@ button { font: inherit; cursor: pointer; }
       });
       g.appendChild(h); g.appendChild(ch); box.appendChild(g);
     });
-    $('meta-imp').textContent = metaListas && metaListas.arquivo
-      ? 'Última importação: ' + metaListas.arquivo + ' em ' + dataHoraBR(metaListas.quando) + '.'
-      : 'Listas iniciais vindas da planilha de base. Nenhuma importação feita neste aparelho.';
+    $('meta-imp').textContent = metaListas && metaListas.origem === 'planilha'
+      ? 'Listas sincronizadas com a planilha Google (atualizada em ' + dataHoraBR(metaListas.quando) + '). Uma importação manual vale até a próxima atualização da planilha.'
+      : metaListas && metaListas.arquivo
+        ? 'Última importação: ' + metaListas.arquivo + ' em ' + dataHoraBR(metaListas.quando) + '.'
+        : 'Listas iniciais vindas da planilha de base. Nenhuma importação feita neste aparelho.';
   }
   var sheetAberto = null, focoAntes = null;
   function abrirSheet(id) {
@@ -1410,12 +1415,13 @@ button { font: inherit; cursor: pointer; }
   }
 
   /* ---------- Início ---------- */
-  abrirDB().then(function () { return Promise.all([dbGet('rascunho'), dbGet('listas'), dbGet('indice'), dbGet('permOk')]); }).then(function (res) {
+  var inicio = abrirDB().then(function () { return Promise.all([dbGet('rascunho'), dbGet('listas'), dbGet('indice'), dbGet('permOk')]); }).then(function (res) {
     var r = res[0], l = res[1];
     indice = Array.isArray(res[2]) ? res[2] : []; permFeito = !!res[3]; atualizarPerm();
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
     if (l && l.listas) {
       listas = copiarListas(l.listas); metaListas = l.meta || null;
+      if (l.extras) extras = copiarListas(l.extras);
     } else {
       try { listas.equipamentos = unir(listas.equipamentos, JSON.parse(localStorage.getItem('m3e-equips') || '[]')); } catch (e) {}
       salvarListas();
@@ -1439,7 +1445,31 @@ button { font: inherit; cursor: pointer; }
   window.M3E.exigirModulo('relatorio').then(function (info) {
     aplicarNivel(info);
     $('guarda').remove();
+    inicio.then(escutarListasCentrais);
   });
+
+  /* ---------- Listas da planilha Google (Firestore config/relatorio) ---------- */
+  // A planilha envia as listas ao Firebase; aqui elas chegam sozinhas (com internet) e ficam guardadas para uso offline.
+  function escutarListasCentrais() {
+    window.M3E.db.collection('config').doc('relatorio').onSnapshot(function (s) {
+      if (!s.exists) return;
+      var d = s.data() || {}, tem = false;
+      Object.keys(NOMES).forEach(function (k) { if (Array.isArray(d[k]) && d[k].length) tem = true; });
+      if (!tem) return;
+      var quando = d.atualizadoEm && d.atualizadoEm.toMillis ? d.atualizadoEm.toMillis() : Date.now();
+      var central = copiarListas(d);
+      Object.keys(NOMES).forEach(function (k) {
+        if (!central[k].length) return;   // coluna vazia na planilha: mantém a lista atual
+        var naPlanilha = {}; central[k].forEach(function (x) { naPlanilha[x.toLowerCase()] = 1; });
+        // Item local que já entrou na planilha deixa de ser "extra".
+        extras[k] = extras[k].filter(function (x) { return !naPlanilha[x.toLowerCase()]; });
+        listas[k] = unir(central[k], extras[k]);
+      });
+      metaListas = { origem: 'planilha', quando: quando };
+      salvarListas(); montarSelects();
+      if (!$('panel').hidden) renderPainel();
+    }, function () { /* sem permissão ou offline: segue com as listas guardadas */ });
+  }
   document.addEventListener('m3e-perfil', function (e) { aplicarNivel(e.detail); });
 })();
 </script>
