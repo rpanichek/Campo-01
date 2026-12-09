@@ -127,6 +127,8 @@ button { font: inherit; cursor: pointer; }
 .pick { width: 100%; text-align: left; font: inherit; color: var(--ink); background-color: var(--field); border: 1.5px solid var(--line); border-radius: 10px; padding: 12px 36px 12px 12px; min-height: 48px; overflow-wrap: anywhere; cursor: pointer;
   background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 20px) 55%, calc(100% - 14px) 55%; background-size: 6px 6px; background-repeat: no-repeat; }
 .pick.vazio { color: var(--muted); }
+#f-data[readonly] { pointer-events: none; opacity: .85; border-style: dashed; }
+#f-data[readonly]::-webkit-calendar-picker-indicator { display: none; }
 #pick-busca { position: sticky; top: calc(62px + env(safe-area-inset-top, 0px)); z-index: 1; margin-bottom: 0; }
 .pk-lista { display: grid; gap: 6px; }
 .pk-it { display: flex; gap: 6px; align-items: stretch; }
@@ -238,7 +240,7 @@ button { font: inherit; cursor: pointer; }
     </div>
     <div>
       <label class="lbl" for="f-data">Data</label>
-      <input id="f-data" type="date">
+      <input id="f-data" type="date" readonly aria-readonly="true" tabindex="-1" title="Preenchida automaticamente com a data de hoje">
       <div class="msg" data-for="f-data"></div>
     </div>
   </section>
@@ -357,7 +359,7 @@ button { font: inherit; cursor: pointer; }
     <button id="btn-clear" class="btn danger" type="button">Limpar dados deste ponto</button>
   </section>
 
-  <div class="foot"><span id="saved">Rascunho salvo automaticamente neste aparelho.</span><span>Versão 20</span></div>
+  <div class="foot"><span id="saved">Rascunho salvo automaticamente neste aparelho.</span><span>Versão 21</span></div>
 </main>
 
 <div class="bar">
@@ -937,8 +939,9 @@ button { font: inherit; cursor: pointer; }
   function slug(s) {
     return String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
   }
+  function sufixoRev(r) { return r && r.rev ? '_R' + String(r.rev).padStart(2, '0') : ''; }
   function nomeArquivo(r, usados) {
-    var base = 'Relatorio_' + slug(r.proj) + '_' + slug(r.vert || 'sem_vertice') + '_' + slug(r.tipo.split('(')[0]) + '_' + slug(r.nome) + '_' + r.data, nome = base + '.pdf', n = 1;
+    var base = 'Relatorio_' + slug(r.proj) + '_' + slug(r.vert || 'sem_vertice') + '_' + slug(r.tipo.split('(')[0]) + '_' + slug(r.nome) + '_' + r.data + sufixoRev(r), nome = base + '.pdf', n = 1;
     if (usados) { while (usados[nome]) { n++; nome = base + '_' + n + '.pdf'; } usados[nome] = 1; }
     return nome;
   }
@@ -1103,7 +1106,7 @@ button { font: inherit; cursor: pointer; }
   /* ---------- Relatórios salvos ---------- */
   var indice = [];   // metadados dos relatórios salvos, do mais recente para o mais antigo
   function novoId() { return 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
-  function metaDe(r) { return { id: r.id, vert: r.vert || '', proj: r.proj, nome: r.nome, tipo: r.tipo, equip: r.equip, data: r.data, nFotos: r.fotos.length, salvoEm: r.salvoEm }; }
+  function metaDe(r) { return { id: r.id, vert: r.vert || '', proj: r.proj, nome: r.nome, tipo: r.tipo, equip: r.equip, data: r.data, nFotos: r.fotos.length, salvoEm: r.salvoEm, rev: r.rev || 0 }; }
   function hhmm(ts) { var d = new Date(ts), p = function (n) { return String(n).padStart(2, '0'); }; return p(d.getHours()) + ':' + p(d.getMinutes()); }
   function salvoELimpo() { return !!estado.id && !estado.sujo; }
   function atualizarBotoes() {
@@ -1120,14 +1123,20 @@ button { font: inherit; cursor: pointer; }
     else if (estado.sujo) st.textContent = 'Há alterações não salvas neste relatório.';
     else {
       var mm = null; indice.forEach(function (x) { if (x.id === estado.id) mm = x; });
-      st.textContent = 'Relatório salvo às ' + hhmm(estado.salvoEm) + (mm && mm.drive >= mm.salvoEm ? ' e enviado ao Drive' : (URL_PLANILHA ? ' (vai para o Drive quando houver internet)' : '')) + '. Já pode iniciar o próximo.';
+      st.textContent = 'Relatório' + (estado.rev ? ' (revisão ' + sufixoRev(estado).slice(1) + ')' : '') + ' salvo às ' + hhmm(estado.salvoEm) + (mm && mm.drive >= mm.salvoEm ? ' e enviado ao Drive' : (URL_PLANILHA ? ' (vai para o Drive quando houver internet)' : '')) + '. Já pode iniciar o próximo.';
     }
   }
   function salvarRelatorio() {
     if (!validar()) return;
-    var rec = Object.assign({}, estado, { id: estado.id || novoId(), salvoEm: Date.now(), sujo: false });
+    // Revisão: se a versão anterior já está no Drive, esta edição vira a próxima (_R01, _R02…) e a anterior
+    // fica guardada no Drive. Se a anterior ainda não subiu, a edição só a substitui.
+    var ant = null; indice.forEach(function (m) { if (m.id === estado.id) ant = m; });
+    var rev = estado.rev || 0;
+    if (ant && ant.drive && ant.drive >= ant.salvoEm) rev++;
+    var rec = Object.assign({}, estado, { id: estado.id || novoId(), salvoEm: Date.now(), sujo: false, rev: rev });
     dbSet('r:' + rec.id, rec).then(function (ok) {
       if (!ok) { aviso('Não foi possível salvar neste aparelho. Verifique o armazenamento do navegador.', 7000); return; }
+      estado.rev = rec.rev;
       indice = indice.filter(function (m) { return m.id !== rec.id; });
       indice.unshift(metaDe(rec));
       dbSet('indice', indice);
@@ -1243,11 +1252,16 @@ button { font: inherit; cursor: pointer; }
       window.scrollTo({ top: 0 }); aviso('Relatório aberto para edição.', 4000);
     });
   }
+  // Excluir: some do app; no Drive o PDF não é apagado, ganha o sufixo _anulado (fila enviada quando houver internet).
+  var anulacoes = [];
   function excluirSalvo(id) {
     clearTimeout(tExcluir); excluirArmado = null;
+    var m0 = null; indice.forEach(function (m) { if (m.id === id) m0 = m; });
+    if (m0 && (m0.drive || sincronizando) && anulacoes.indexOf(id) < 0) { anulacoes.push(id); dbSet('anular', anulacoes); }
     dbDel('r:' + id).then(function () {
       indice = indice.filter(function (m) { return m.id !== id; });
       dbSet('indice', indice); delete selEnv[id];
+      setTimeout(sincronizarDrive, 1500);
       if (estado.id === id) { estado.id = null; estado.salvoEm = null; estado.sujo = false; persistirRascunho(); }
       atualizarBotoes(); renderEnvio(); aviso('Relatório excluído deste aparelho.');
     });
@@ -1394,8 +1408,9 @@ button { font: inherit; cursor: pointer; }
   }
 
   /* ---------- Início ---------- */
-  var inicio = abrirDB().then(function () { return Promise.all([dbGet('rascunho'), dbGet('listas'), dbGet('indice'), dbGet('permOk')]); }).then(function (res) {
+  var inicio = abrirDB().then(function () { return Promise.all([dbGet('rascunho'), dbGet('listas'), dbGet('indice'), dbGet('permOk'), dbGet('anular')]); }).then(function (res) {
     var r = res[0], l = res[1];
+    anulacoes = Array.isArray(res[4]) ? res[4] : [];
     indice = Array.isArray(res[2]) ? res[2] : []; permFeito = !!res[3]; atualizarPerm();
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
     if (l && l.listas) {
@@ -1409,7 +1424,7 @@ button { font: inherit; cursor: pointer; }
     if (r && typeof r === 'object') {
       estado = Object.assign(vazio(), r);
       estado.tipo = corrige(estado.tipo); estado.equip = corrige(estado.equip);
-      if (!estado.data) estado.data = hojeISO();
+      if (!estado.data || !estado.id) estado.data = hojeISO();   // relatório ainda não salvo: sempre a data de hoje
     }
     paraTela();
   });
@@ -1488,7 +1503,7 @@ button { font: inherit; cursor: pointer; }
     var motivo = motivoParado();
     if (motivo) { statusDrive(motivo); if (manual) aviso(motivo, 6000); return; }
     var fila = pendentesDrive().slice().reverse();   // do mais antigo ao mais recente
-    if (!fila.length) {
+    if (!fila.length && !anulacoes.length) {
       statusDrive('Todos os relatórios salvos já estão no Drive.');
       if (manual) aviso('Todos os relatórios salvos já estão no Drive.', 4000);
       return;
@@ -1496,9 +1511,18 @@ button { font: inherit; cursor: pointer; }
     sincronizando = true;
     erroDrive = ''; if (manual) erroAvisado = '';
     var enviados = 0, total = fila.length;
-    statusDrive('Enviando ' + total + (total === 1 ? ' relatório' : ' relatórios') + ' ao Drive…');
+    statusDrive('Atualizando o Drive…');
     function proximo() {
-      if (!fila.length || !navigator.onLine) { return fim(); }
+      if (!navigator.onLine) return fim();
+      if (anulacoes.length) {   // relatórios excluídos no app: no Drive ganham o sufixo _anulado
+        var idA = anulacoes[0];
+        chamarPlanilha({ acao: 'anular', id: idA }).then(function () {
+          anulacoes = anulacoes.filter(function (x) { return x !== idA; });
+          return dbSet('anular', anulacoes);
+        }).then(function () { setTimeout(proximo, 300); }).catch(function (e) { erroDrive = (e && e.message) || 'falha de conexão'; fim(); });
+        return;
+      }
+      if (!fila.length) return fim();
       var m = fila.shift();
       dbGet('r:' + m.id).then(function (r) {
         if (!r) return null;
@@ -1507,7 +1531,7 @@ button { font: inherit; cursor: pointer; }
         return blobBase64(pdf).then(function (b64) {
           return chamarPlanilha({
             acao: 'relatorio', id: r.id, proj: r.proj, data: r.data, nome: limpaItem(r.nome),
-            arquivo: nomeArquivo(r), pdf: b64
+            arquivo: nomeArquivo(r), rev: r.rev || 0, pdf: b64
           });
         }).then(function () {
           indice.forEach(function (x) { if (x.id === m.id && x.salvoEm === m.salvoEm) x.drive = Date.now(); });
@@ -1519,7 +1543,7 @@ button { font: inherit; cursor: pointer; }
     function fim() {
       sincronizando = false; atualizarBotoes();
       if (!$('panel-env').hidden) renderEnvio();
-      var falta = pendentesDrive().length;
+      var falta = pendentesDrive().length + anulacoes.length;
       statusDrive(erroDrive ? 'Último envio ao Drive falhou: ' + erroDrive + '.' + (falta ? ' Faltam ' + falta + '.' : '')
         : falta ? 'Faltam ' + falta + ' relatório(s) para o Drive.' : 'Todos os relatórios salvos já estão no Drive.');
       if (enviados) aviso(enviados + (enviados === 1 ? ' relatório enviado' : ' relatórios enviados') + ' ao Drive da M3E.', 4000);

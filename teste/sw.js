@@ -1,6 +1,6 @@
 // Service worker: guarda o app no aparelho para funcionar sem internet.
 // Ao alterar qualquer arquivo do app, aumente a versão abaixo.
-const VERSAO = 'm3e-v20';
+const VERSAO = 'm3e-v21';
 // O nome do cache inclui o endereço (escopo) do app, para a versão de teste (/teste/)
 // e a oficial não apagarem o cache uma da outra.
 const CACHE = VERSAO + '@' + self.registration.scope;
