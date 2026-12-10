@@ -1,9 +1,11 @@
 // Catálogo de módulos do app M3E Campo.
 // Para incluir um módulo novo: acrescente um item abaixo e crie a página indicada em "pagina".
-// Níveis de acesso, do menor para o maior. Quem tem "configurar" também pode "preencher".
+// Níveis de acesso, do menor para o maior: cada nível inclui o que os anteriores fazem.
+// Sem nível no módulo = Sem acesso.
 window.M3E_NIVEIS = [
-  { id: 'preencher', nome: 'Preenchimento', descricao: 'Usa o módulo no dia a dia.' },
-  { id: 'configurar', nome: 'Configuração', descricao: 'Usa o módulo e altera listas e ajustes.' }
+  { id: 'preencher', nome: 'Preenchimento', descricao: 'Lança só em seu nome e vê só os seus registros.' },
+  { id: 'revisar', nome: 'Revisão', descricao: 'Também lança em nome de outras pessoas e recebe devoluções de equipamentos.' },
+  { id: 'configurar', nome: 'Configuração', descricao: 'Acesso total: todos os registros, listas e ajustes.' }
 ];
 
 window.M3E_MODULOS = [

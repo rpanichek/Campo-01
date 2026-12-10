@@ -82,6 +82,15 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
 .chip { font: 700 .72rem/1 var(--mono); background: var(--field); border: 1px solid var(--line); color: var(--teal); padding: 5px 7px; border-radius: 7px; }
 .chip.dev { text-decoration: line-through; color: var(--muted); }
 .tag { font-size: .68rem; font-weight: 800; padding: 4px 8px; border-radius: 99px; white-space: nowrap; letter-spacing: .02em; }
+.aprov { display: grid; gap: 10px; margin-bottom: 12px; }
+.aprov:empty { display: none; }
+.ap { background: #FFF8E8; border: 1.5px solid #F0C36A; border-radius: 12px; padding: 12px 14px; display: grid; gap: 8px; }
+.ap.rec { background: #FDECEA; border-color: #E8A39D; }
+.ap h3 { margin: 0; font-size: .9rem; color: var(--navy, #2D4388); }
+.ap p { margin: 0; font-size: .85rem; }
+.ap .row2 { display: flex; gap: 8px; flex-wrap: wrap; }
+.ap input { width: 100%; font: inherit; padding: 10px; border: 1.5px solid var(--line); border-radius: 10px; }
+.pick.fixo { cursor: default; background-image: none; }
 .tag.campo { background: #FFF0D6; color: #8A5300; } .tag.ok { background: #DDF3E6; color: #17703F; } .tag.fila { background: #E3E7F3; color: #2D4388; } .tag.erro { background: #FBE1DF; color: #B3261E; }
 .it { display: flex; gap: 10px; align-items: center; background: var(--field); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
 .it .cod { font: 700 .74rem/1 var(--mono); background: var(--surface); border: 1px solid var(--line); color: var(--teal); padding: 5px 7px; border-radius: 6px; flex: none; }
@@ -174,6 +183,7 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
     <button type="button" role="tab" data-aba="hist" aria-selected="false">Histórico</button>
   </div>
   <div id="sinc" class="sinc"><span id="sinc-txt">Carregando…</span><button id="btn-sinc" class="btn sm" type="button">Atualizar</button></div>
+  <div id="aprov" class="aprov"></div>
   <div id="lista" class="lista"></div>
   <p class="foot">Retirada e Devolução de Equipamentos · Versão <span id="versao">1</span></p>
 </main>
@@ -188,7 +198,7 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
   <div class="ph"><div class="in"><h2 id="h-ret">Nova retirada</h2><button class="hbtn" type="button" data-fechar>Fechar</button></div></div>
   <div class="pb">
     <section class="card"><h2>Responsável</h2>
-      <div><span class="lbl">Colaborador</span><button id="r-colab" class="pick vazio" type="button">Selecione…</button><div class="msg" data-for="r-colab"></div></div>
+      <div><span class="lbl">Colaborador</span><button id="r-colab" class="pick vazio" type="button">Selecione…</button><p class="hint" id="r-colab-hint" hidden style="margin:6px 0 0"></p><div class="msg" data-for="r-colab"></div></div>
       <div><span class="lbl">Projeto de uso</span><button id="r-proj" class="pick vazio" type="button">Selecione…</button><div class="msg" data-for="r-proj"></div></div>
     </section>
     <section class="card"><h2 id="r-itens-tit">Equipamentos</h2>
@@ -241,7 +251,7 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
       <div class="row2"><button id="v-cam" class="btn sm" type="button">Tirar foto</button><button id="v-gal" class="btn sm" type="button">Da galeria</button></div>
       <div class="msg" data-for="v-fotos"></div>
     </section>
-    <section class="card"><h2>Recebido por</h2>
+    <section class="card"><h2>Quem está recebendo</h2><p class="hint" style="margin:0 0 8px">Pessoa com nível Revisão ou Configuração. Ela confirma o recebimento no app.</p>
       <button id="v-receb" class="pick vazio" type="button">Selecione…</button><div class="msg" data-for="v-receb"></div>
     </section>
     <section class="card"><h2>Quando e onde</h2>
@@ -406,7 +416,9 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
   // snap: última resposta do servidor (listas + retiradas). fila: registros feitos no aparelho e ainda não concluídos.
   var snap = { listas: { equipamentos: [], colaboradores: [], projetos: [] }, retiradas: [], agora: 0, links: null };
   var fila = [];
-  var usuario = null, perfil = null, podeConfigurar = false, aba = 'minhas';
+  var usuario = null, perfil = null, podeConfigurar = false, podeTerceiros = false, aba = 'minhas';
+  function meuUid() { return (usuario && usuario.uid) || ''; }
+  function meuNome() { return String((perfil && perfil.nome) || (usuario && usuario.displayName) || '').replace(/\s+/g, ' ').trim(); }
   function salvarFila() { return dbSet('fila', fila); }
   function catalogo() { var m = {}; snap.listas.equipamentos.forEach(function (e) { m[e.c] = e; }); return m; }
   function meuEmail() { return (usuario && usuario.email) || ''; }
@@ -442,7 +454,7 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
   }
   function ocupados(excetoId) {
     var m = {};
-    visiveis().forEach(function (r) { if (r.status === 'aberta' && r.id !== excetoId) r.pendentes.forEach(function (c) { m[c] = r; }); });
+    visiveis().forEach(function (r) { if (r.id !== excetoId) presos(r).forEach(function (c) { m[c] = r; }); });
     (snap.ocupados || []).forEach(function (c) { if (!m[c]) m[c] = { colaborador: 'outra pessoa', id: '' }; });   // retiradas que você não vê
     return m;
   }
@@ -450,13 +462,22 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
     var x = normaliza(a).split(' '), y = normaliza(b).split(' ');
     return !!(x[0] && y[0] && x[0] === y[0] && x[x.length - 1] === y[y.length - 1]);
   }
-  function minha(r) { return r.retirada.por === meuEmail() || mesmoNome(r.colaborador, (perfil && perfil.nome) || (usuario && usuario.displayName) || ''); }
+  function minha(r) { return r.colabUid ? r.colabUid === meuUid() : (r.retirada.por === meuEmail() || mesmoNome(r.colaborador, meuNome())); }
+  // Itens que ainda prendem o equipamento: pendentes + devoluções aguardando a confirmação de quem recebe.
+  function presos(r) {
+    var out = r.status === 'aberta' ? r.pendentes.slice() : [];
+    (r.devolucoes || []).forEach(function (d) { if (d.aprov && d.aprov.status === 'pendente') d.itens.forEach(function (i) { if (out.indexOf(i.c) < 0) out.push(i.c); }); });
+    return out;
+  }
 
   /* ---------- Tela principal ---------- */
   function tagDe(r) {
     if (r.erro) return '<span class="tag erro">Não enviado</span>';
-    if (r.status === 'devolvida') return '<span class="tag ok">Devolvida</span>';
+    if (r.status === 'devolvida' && !presos(r).length) return '<span class="tag ok">Devolvida</span>';
     if (r.local) return '<span class="tag fila">Aguardando envio</span>';
+    if (r.aceite && r.aceite.status === 'recusada') return '<span class="tag erro">Retirada recusada</span>';
+    if (r.aceite && r.aceite.status === 'pendente') return '<span class="tag fila">Aguardando aceite</span>';
+    if ((r.devolucoes || []).some(function (d) { return d.aprov && d.aprov.status === 'pendente'; })) return '<span class="tag fila">Aguardando recebimento</span>';
     return '<span class="tag campo">Em campo · ' + dias(r.retirada.em) + '</span>';
   }
   function render() {
@@ -488,9 +509,62 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
           '<span class="chips">' + chips + '</span>' + (r.erro ? '<span class="e">' + esc(r.erro) + '</span>' : '') + '</button>';
       }).join('');
     }
+    renderAprov();
     statusSinc();
   }
   document.querySelectorAll('.abas button').forEach(function (b) { b.addEventListener('click', function () { aba = b.dataset.aba; render(); }); });
+
+  /* ---------- Aprovações (aceite da retirada e confirmação do recebimento) ---------- */
+  var recusando = '';   // chave do item com o campo de motivo aberto
+  function nomesItens(r, cods) { var m = {}; r.itens.forEach(function (i) { m[i.c] = i.d; }); return cods.map(function (c) { return c + (m[c] ? ' - ' + m[c] : ''); }).join(', '); }
+  function pendenciasMinhas() {
+    var out = [], eu = meuUid(); if (!eu) return out;
+    snap.retiradas.forEach(function (r) {
+      if (r.aceite && r.aceite.status === 'pendente' && r.colabUid === eu) out.push({ k: 'ret:' + r.id, tipo: 'ret', r: r });
+      (r.devolucoes || []).forEach(function (d) { if (d.aprov && d.aprov.status === 'pendente' && d.recebUid === eu) out.push({ k: 'dev:' + r.id + ':' + d.n, tipo: 'dev', r: r, d: d }); });
+    });
+    return out;
+  }
+  function recusas() {
+    if (!podeConfigurar) return [];
+    var out = [], limite = Date.now() - 30 * 86400000;
+    snap.retiradas.forEach(function (r) {
+      if (r.aceite && r.aceite.status === 'recusada' && r.status === 'aberta') out.push({ r: r, txt: 'Retirada ' + r.id + ' registrada por ' + (r.retirada.porNome || r.retirada.por) + ' em nome de ' + r.colaborador + ' foi recusada: "' + (r.aceite.motivo || '') + '". Os equipamentos constam em campo com ' + r.colaborador + '.' });
+      (r.devolucoes || []).forEach(function (d) { if (d.aprov && d.aprov.status === 'recusada' && (d.aprov.em || 0) >= limite) out.push({ r: r, txt: d.recebido + ' não confirmou o recebimento da devolução ' + d.n + ' de ' + r.id + ' (' + r.colaborador + '): "' + (d.aprov.motivo || '') + '". Os equipamentos voltaram a constar com ' + r.colaborador + '.' }); });
+    });
+    return out;
+  }
+  function renderAprov() {
+    var html = pendenciasMinhas().map(function (p) {
+      var r = p.r, aberto = recusando === p.k, corpo;
+      if (p.tipo === 'ret') corpo = '<h3>Aceite de retirada · ' + esc(r.id) + '</h3><p><b>' + esc(r.retirada.porNome || r.retirada.por) + '</b> registrou em ' + dataHora(r.retirada.em) + ' uma retirada no seu nome:</p><p>' + esc(nomesItens(r, r.itens.map(function (i) { return i.c; }))) + '</p><p>Projeto: ' + esc(r.projetos[0] ? r.projetos[0].p : '') + '</p>';
+      else corpo = '<h3>Confirmar recebimento · ' + esc(r.id) + '</h3><p><b>' + esc(p.d.porNome || p.d.por || r.colaborador) + '</b> registrou em ' + dataHora(p.d.em) + ' a devolução ' + p.d.n + ' de ' + esc(r.colaborador) + ' entregue a você:</p><p>' +
+        p.d.itens.map(function (i) { return esc(nomesItens(r, [i.c])) + (i.est === 'avaria' ? ' <b style="color:#B3261E">(avaria: ' + esc(i.nota) + ')</b>' : ''); }).join('<br>') + '</p>';
+      return '<div class="ap" data-k="' + esc(p.k) + '">' + corpo +
+        (aberto ? '<input type="text" maxlength="300" data-motivo placeholder="Motivo da recusa (obrigatório)"><div class="row2"><button class="btn sm danger" type="button" data-resp="nao">Enviar recusa</button><button class="btn sm" type="button" data-resp="cancelar">Cancelar</button></div>'
+          : '<div class="row2"><button class="btn sm primary" type="button" data-resp="sim">' + (p.tipo === 'ret' ? 'Aceitar retirada' : 'Confirmar recebimento') + '</button><button class="btn sm" type="button" data-resp="abrir">' + (p.tipo === 'ret' ? 'Recusar' : 'Não recebi') + '</button></div>') + '</div>';
+    }).join('') + recusas().map(function (x) {
+      return '<div class="ap rec"><h3>Recusa para verificar · ' + esc(x.r.id) + '</h3><p>' + esc(x.txt) + '</p><div class="row2"><button class="btn sm" type="button" data-ver="' + esc(x.r.id) + '">Abrir retirada</button></div></div>';
+    }).join('');
+    $('aprov').innerHTML = html;
+  }
+  $('aprov').addEventListener('click', function (e) {
+    var v = e.target.closest('[data-ver]'); if (v) { abrirDetalhe(v.dataset.ver); return; }
+    var b = e.target.closest('[data-resp]'); if (!b) return;
+    var box = b.closest('.ap'), k = box.dataset.k, acao = b.dataset.resp;
+    if (acao === 'abrir') { recusando = k; renderAprov(); var inp = $('aprov').querySelector('[data-motivo]'); if (inp) inp.focus(); return; }
+    if (acao === 'cancelar') { recusando = ''; renderAprov(); return; }
+    var motivo = acao === 'nao' ? limpa((box.querySelector('[data-motivo]') || {}).value) : '';
+    if (acao === 'nao' && !motivo) { aviso('Escreva o motivo da recusa.'); return; }
+    if (!navigator.onLine) { aviso('Sem internet. A resposta precisa ser enviada com conexão.'); return; }
+    var pz = k.split(':');
+    box.querySelectorAll('button').forEach(function (x) { x.disabled = true; });
+    chamar({ acao: 'eq_aceite', id: pz[1], tipo: pz[0], n: pz[2] ? Number(pz[2]) : 0, aceitar: acao === 'sim', motivo: motivo }).then(function (j) {
+      recusando = ''; guardarRet(j.ret); dbSet('snap', snap); render();
+      if (pilha.indexOf('panel-det') >= 0) desenharDetalhe();
+      aviso(acao === 'sim' ? (pz[0] === 'ret' ? 'Retirada aceita.' : 'Recebimento confirmado.') : 'Recusa registrada. O administrador vai verificar.', 4500);
+    }, function (e2) { aviso('Não foi possível enviar: ' + ((e2 && e2.message) || 'erro'), 6000); renderAprov(); });
+  });
   $('lista').addEventListener('click', function (e) { var b = e.target.closest('.ret'); if (b) abrirDetalhe(b.dataset.id); });
 
   /* ---------- Painéis e botão voltar (por níveis) ---------- */
@@ -726,6 +800,10 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
   function desenharNova() {
     var cat = catalogo(), oc = ocupados();
     $('r-colab').textContent = nova.colaborador || 'Selecione…'; $('r-colab').classList.toggle('vazio', !nova.colaborador);
+    $('r-colab').disabled = !podeTerceiros; $('r-colab').classList.toggle('fixo', !podeTerceiros);
+    var terceiro = nova.colaborador && !mesmoNome(nova.colaborador, meuNome()) && normaliza(nova.colaborador) !== normaliza(meuNome());
+    $('r-colab-hint').hidden = !podeTerceiros && !!nova.colaborador ? false : !terceiro;
+    $('r-colab-hint').textContent = !podeTerceiros ? 'No nível Preenchimento a retirada é sempre no seu nome.' : terceiro ? 'Retirada em nome de outra pessoa: os equipamentos já ficam em campo e ' + nova.colaborador + ' precisa aceitar no app.' : '';
     $('r-proj').textContent = nova.projeto || 'Selecione…'; $('r-proj').classList.toggle('vazio', !nova.projeto);
     $('r-itens-tit').textContent = 'Equipamentos (' + nova.itens.length + ')';
     $('r-itens').innerHTML = nova.itens.map(function (c) {
@@ -737,8 +815,9 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
   $('r-itens').addEventListener('click', function (e) { var b = e.target.closest('[data-rm]'); if (!b) return; nova.itens = nova.itens.filter(function (c) { return c !== b.dataset.rm; }); desenharNova(); });
   function abrirNova() {
     nova = { colaborador: '', projeto: '', itens: [], video: null };
-    var eu = (perfil && perfil.nome) || (usuario && usuario.displayName) || '';
-    snap.listas.colaboradores.forEach(function (c) { if (!nova.colaborador && eu && mesmoNome(c, eu)) nova.colaborador = c; });
+    var eu = meuNome();
+    snap.listas.colaboradores.forEach(function (c) { if (!nova.colaborador && eu && normaliza(c) === normaliza(eu)) nova.colaborador = c; });
+    if (!nova.colaborador) nova.colaborador = eu;   // nome do cadastro de quem está logado
     $('r-obs').value = ''; $('r-aceite').checked = false; $('r-gravar').textContent = 'Gravar vídeo';
     desenharVideo('r-video', null); limparErros('panel-ret'); desenharNova();
     abrirSheet('panel-ret'); relogioAo('r-quando');
@@ -747,7 +826,7 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
     if (!snap.agora) aviso('As listas ainda não foram carregadas. Conecte-se à internet e toque em Atualizar.', 6000);
   }
   $('btn-nova').addEventListener('click', abrirNova);
-  $('r-colab').addEventListener('click', function () { abrirLista({ titulo: 'Colaborador', itens: itensDeTexto(snap.listas.colaboradores), onOk: function (v) { nova.colaborador = v; erroCampo('r-colab', ''); desenharNova(); } }); });
+  $('r-colab').addEventListener('click', function () { if (!podeTerceiros) return; abrirLista({ titulo: 'Colaborador', itens: itensDeTexto(snap.listas.colaboradores), onOk: function (v) { nova.colaborador = v; erroCampo('r-colab', ''); desenharNova(); } }); });
   $('r-proj').addEventListener('click', function () { abrirLista({ titulo: 'Projeto de uso', itens: itensDeTexto(snap.listas.projetos), onOk: function (v) { nova.projeto = v; erroCampo('r-proj', ''); desenharNova(); } }); });
   $('r-add').addEventListener('click', function () {
     var oc = ocupados();
@@ -815,6 +894,8 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
     html += '<section class="card"><h2>Responsável</h2><div class="ret" style="border:0;padding:0"><span class="h"><b style="font-family:var(--font)">' + esc(r.colaborador) + '</b>' + tagDe(r) + '</span>' +
       '<span class="m">Retirado em ' + dataHora(ret.em) + (ret.por ? ' · registrado por ' + esc(ret.por) : '') + '</span>' +
       '<span class="m">' + (ret.lat != null ? 'Local: ' + Number(ret.lat).toFixed(6) + ', ' + Number(ret.lon).toFixed(6) + ' · <a href="' + linkMaps(ret.lat, ret.lon) + '" target="_blank" rel="noopener">mapa ↗</a>' : 'Local: sem localização') + '</span>' +
+      (ret.porNome && r.colabUid && ret.por !== meuEmail() || (r.aceite) ? '<span class="m">Registrado por ' + esc(ret.porNome || ret.por) + (r.aceite ? ' em nome de ' + esc(r.colaborador) : '') + '</span>' : '') +
+      (r.aceite ? '<span class="m"><b>' + (r.aceite.status === 'pendente' ? 'Aguardando o aceite de ' + esc(r.colaborador) : r.aceite.status === 'aceita' ? 'Aceita por ' + esc(r.colaborador) + ' em ' + dataHora(r.aceite.em) : '<span class="no-txt">Recusada por ' + esc(r.colaborador) + ' em ' + dataHora(r.aceite.em) + ': ' + esc(r.aceite.motivo) + '</span>') + '</b></span>' : '') +
       (ret.obs ? '<span class="m">Obs.: ' + esc(ret.obs) + '</span>' : '') + '</div></section>';
     var devDe = {}; r.devolucoes.forEach(function (d) { d.itens.forEach(function (i) { devDe[i.c] = { n: d.n, est: i.est, nota: i.nota, em: d.em }; }); });
     html += '<section class="card"><h2>Equipamentos (' + r.itens.length + ')</h2><div class="its">' + r.itens.map(function (i) {
@@ -827,7 +908,8 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
     }).join('') + '</div></section>';
     if (r.devolucoes.length) {
       html += '<section class="card"><h2>Devoluções</h2><div class="lin">' + r.devolucoes.map(function (d) {
-        return '<div>Devolução ' + d.n + ' · ' + d.itens.length + ' item(ns)<small>' + dataHora(d.em) + ' · recebido por ' + esc(d.recebido) + (d.local ? ' · aguardando envio' : '') + '</small></div>';
+        var ap = d.aprov ? (d.aprov.status === 'pendente' ? ' · aguardando ' + esc(d.recebido) + ' confirmar' : d.aprov.status === 'aceita' ? ' · recebimento confirmado em ' + dataHora(d.aprov.em) : ' · <span class="no-txt">' + esc(d.recebido) + ' não confirmou: ' + esc(d.aprov.motivo) + '</span>') : '';
+        return '<div>Devolução ' + d.n + ' · ' + d.itens.length + ' item(ns)<small>' + dataHora(d.em) + ' · ' + (d.aprov ? 'entregue a ' : 'recebido por ') + esc(d.recebido) + ap + (d.local ? ' · aguardando envio' : '') + '</small></div>';
       }).join('') + '</div></section>';
     }
     var a = r.arquivos || {}, links = [];
@@ -923,7 +1005,7 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
         .then(function () { if (dev) { erroCampo('v-fotos', ''); desenharDev(); } });
     });
   });
-  $('v-receb').addEventListener('click', function () { abrirLista({ titulo: 'Recebido por', itens: itensDeTexto(snap.listas.colaboradores), onOk: function (v) { dev.recebido = v; erroCampo('v-receb', ''); desenharDev(); } }); });
+  $('v-receb').addEventListener('click', function () { abrirLista({ titulo: 'Quem está recebendo', itens: itensDeTexto(snap.listas.recebedores || []), onOk: function (v) { dev.recebido = v; erroCampo('v-receb', ''); desenharDev(); } }); });
   $('v-gravar').addEventListener('click', function () { abrirGravador('dev'); });
   $('v-galeria').addEventListener('click', function () { abrirGaleria('dev'); });
   $('v-confirmar').addEventListener('click', function () {
@@ -934,7 +1016,7 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
     var semNota = itens.filter(function (i) { return i.est === 'avaria' && !i.nota; });
     if (semNota.length) { erroCampo('v-itens', 'Descreva a avaria de ' + semNota.map(function (i) { return i.c; }).join(', ') + '.'); ruim = true; }
     if (itens.some(function (i) { return i.est === 'avaria'; }) && !dev.fotos.length) { erroCampo('v-fotos', 'Tire ao menos uma foto da avaria.'); ruim = true; }
-    if (!dev.recebido) { erroCampo('v-receb', 'Selecione quem recebeu.'); ruim = true; }
+    if (!dev.recebido) { erroCampo('v-receb', 'Selecione quem está recebendo os equipamentos.'); ruim = true; }
     if (!gpsDev.pos && !gpsDev.sem) { erroCampo('v-gps', 'Capture a localização ou toque em Sem sinal de GPS.'); ruim = true; }
     if (ruim) { aviso('Faltam dados para confirmar a devolução.'); var m = document.querySelector('#panel-dev .msg:not(:empty)'); if (m) m.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
     var op = {
@@ -1040,7 +1122,9 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
     P.video(b && b.quadros, b && b.dur, urlVideo, 'Vídeo da retirada');
     if (r.retirada.obs) { P.rotulo('Observações', M, P.y); P.y += 4.5; P.texto(r.retirada.obs); P.y += 3; }
     P.espaco(30); P.rotulo('Termo de responsabilidade', M, P.y); P.y += 4.5; P.texto(TERMO, 9.5);
-    P.y += 1; P.texto('Aceite digital no app M3E Campo em ' + dataHora(r.retirada.em) + ', registrado por ' + (r.retirada.por || '-') + '.', 8, CINZA);
+    P.y += 1;
+    if (r.aceite) P.texto('Retirada registrada no app M3E Campo em ' + dataHora(r.retirada.em) + ' por ' + (r.retirada.porNome || r.retirada.por || '-') + ' em nome de ' + r.colaborador + '. O aceite de ' + r.colaborador + ' é feito no próprio app, com o login dele, e fica registrado com data e hora na planilha de movimentações.', 8, CINZA);
+    else P.texto('Aceite digital no app M3E Campo em ' + dataHora(r.retirada.em) + ', registrado por ' + (r.retirada.porNome ? r.retirada.porNome + ' (' + r.retirada.por + ')' : (r.retirada.por || '-')) + '.', 8, CINZA);
     assinaturas(P, r.colaborador, 'Metro Cúbico Engenharia');
     P.rodape('Retirada ' + r.id + ' · ' + r.colaborador);
     return doc;
@@ -1048,7 +1132,7 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
   function termoDevolucao(r, n, b, urlVideo) {
     var d = r.devolucoes.filter(function (x) { return x.n === n; })[0]; if (!d) throw new Error('Devolução não encontrada.');
     var P = novoDoc('Termo de Devolução de Equipamentos', r.id + '  ·  devolução ' + n + '  ·  ' + dataHora(d.em)), doc = P.doc, M = P.M, c2 = P.CW / 2;
-    P.y += Math.max(P.campo(M, P.y, c2, 'Colaborador', r.colaborador), P.campo(M + c2, P.y, c2, 'Recebido por', d.recebido)) + 4;
+    P.y += Math.max(P.campo(M, P.y, c2, 'Colaborador', r.colaborador), P.campo(M + c2, P.y, c2, d.aprov ? 'Entregue a (confirma no app)' : 'Recebido por', d.recebido)) + 4;
     P.y += Math.max(P.campo(M, P.y, c2, 'Data e hora da devolução', dataHora(d.em)), P.campo(M + c2, P.y, c2, 'Retirada', r.id + ' em ' + dataHora(r.retirada.em))) + 4;
     P.local(d, 'Local da devolução');
     P.linha(); P.y += 6;
@@ -1064,7 +1148,8 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
     P.tabela([{ t: 'Projeto', w: 0.6 }, { t: 'Desde', w: 0.4 }], r.projetos.map(function (p) { return [p.p, dataHora(p.em)]; }));
     P.video(b && b.quadros, b && b.dur, urlVideo, 'Vídeo da devolução');
     if (d.obs) { P.rotulo('Observações', M, P.y); P.y += 4.5; P.texto(d.obs); P.y += 3; }
-    assinaturas(P, r.colaborador, d.recebido + ' (recebeu)');
+    if (d.aprov) { P.texto('Devolução registrada no app por ' + (d.porNome || d.por || '-') + '. ' + d.recebido + ' confirma o recebimento no próprio app, com o login dele; a confirmação fica registrada com data e hora na planilha de movimentações.', 8, CINZA); P.y += 2; }
+    assinaturas(P, r.colaborador, d.recebido + ' (recebe)');
     if (b && b.fotos && b.fotos.length) P.fotos(b.fotos, 'Fotos da avaria');
     P.rodape('Devolução ' + n + ' · ' + r.id + ' · ' + r.colaborador);
     return doc;
@@ -1271,8 +1356,9 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
   function aplicarNivel(info) {
     usuario = info.user; perfil = info.perfil;
     podeConfigurar = window.M3E.temNivel(info.perfil, 'equipamentos', 'configurar');
+    podeTerceiros = window.M3E.temNivel(info.perfil, 'equipamentos', 'revisar');
     document.querySelectorAll('#panel-ajuda .so-config').forEach(function (el) { el.hidden = !podeConfigurar; });
-    $('aj-nivel').textContent = 'Seu nível: ' + (podeConfigurar ? 'Configuração' : 'Preenchimento') + '. Toque em um assunto para abrir.';
+    $('aj-nivel').textContent = 'Seu nível: ' + (podeConfigurar ? 'Configuração (vê tudo e lança em nome de outras pessoas)' : podeTerceiros ? 'Revisão (lança em nome de outras pessoas e recebe devoluções)' : 'Preenchimento (lança e vê só o que está no seu nome)') + '. Toque em um assunto para abrir.';
     mostrarLinks(); render();
   }
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
