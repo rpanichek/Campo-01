@@ -101,6 +101,17 @@ select { width: 100%; font: inherit; font-size: .9rem; color: var(--ink); backgr
 .acoes .btn { min-height: 40px; font-size: .85rem; }
 .acoes .ok { color: var(--ok); font-size: .8rem; font-weight: 600; }
 .meta { color: var(--muted); font-size: .75rem; }
+.form { display: grid; gap: 12px; }
+.form label { font-size: .8rem; font-weight: 600; color: var(--muted); display: grid; gap: 5px; }
+.form input { font: inherit; font-size: 1rem; min-height: 46px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); width: 100%; box-sizing: border-box; }
+.form input[readonly] { opacity: .7; }
+.form input:focus { outline: 2px solid #2D4388; outline-offset: 1px; }
+.form .dica { font-weight: 400; font-size: .75rem; }
+.form .acoes2 { display: flex; gap: 8px; flex-wrap: wrap; }
+.form .acoes2 .btn { flex: 1; }
+.tel { color: inherit; font-size: .78rem; }
+.inc { display: inline-block; font-size: .7rem; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
+.grade input { font: inherit; min-height: 40px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); width: 100%; box-sizing: border-box; }
 .toast { position: fixed; left: 16px; right: 16px; top: calc(84px + env(safe-area-inset-top, 0px)); z-index: 30; max-width: 608px; margin-inline: auto; background: #2D4388; color: #fff; border-radius: 10px; padding: 12px 14px; font-size: .88rem; box-shadow: 0 6px 24px rgba(0,0,0,.25); }
 </style>
 </head>
@@ -155,11 +166,36 @@ select { width: 100%; font: inherit; font-size: .9rem; color: var(--ink); backgr
     <button id="btn-trocar" class="btn" type="button">Entrar com outra conta</button>
   </section>
 
+  <!-- Cadastro obrigatório (primeiro acesso) e "Meus dados" -->
+  <section class="card" id="t-cadastro" hidden>
+    <h2 id="cad-tit">Complete seu cadastro</h2>
+    <p class="hint" id="cad-msg">Antes de usar o app, confirme seu nome completo e informe um telefone de contato. Esses dados aparecem nos relatórios e termos assinados por você.</p>
+    <form class="form" id="f-cadastro" novalidate>
+      <label>E-mail (da conta Google)
+        <input type="email" id="cad-email" readonly>
+      </label>
+      <label>Nome completo
+        <input type="text" id="cad-nome" autocomplete="name" maxlength="120" required>
+        <span class="dica">Corrija se o nome da conta Google estiver incompleto ou diferente do seu documento.</span>
+      </label>
+      <label>Telefone de contato (celular)
+        <input type="tel" id="cad-tel" inputmode="numeric" autocomplete="tel-national" placeholder="(11) 98765-4321" maxlength="15" required>
+      </label>
+      <p id="cad-erro" class="erro" role="alert" hidden></p>
+      <div class="acoes2">
+        <button class="btn" type="button" id="cad-cancelar" hidden>Cancelar</button>
+        <button class="btn primary" type="submit" id="cad-salvar">Salvar e continuar</button>
+      </div>
+    </form>
+  </section>
+
   <!-- Início -->
   <section id="t-inicio" hidden style="display:grid;gap:14px">
     <section class="card">
       <h2>Conectado como</h2>
       <div class="quem" id="inicio-quem"></div>
+      <p class="hint" id="inicio-tel"></p>
+      <button class="btn" type="button" id="btn-meus-dados">Meus dados</button>
     </section>
     <section class="card">
       <h2>Módulos</h2>
@@ -229,13 +265,16 @@ select { width: 100%; font: inherit; font-size: .9rem; color: var(--ink); backgr
     return img + '<div><b>' + esc(nome || email) + '</b><small>' + esc(email) + '</small></div>';
   }
   function tela(id) {
-    ['t-carregando', 't-semconfig', 't-login', 't-espera', 't-inicio'].forEach(function (t) { $(t).hidden = t !== id; });
+    ['t-carregando', 't-semconfig', 't-login', 't-espera', 't-cadastro', 't-inicio'].forEach(function (t) { $(t).hidden = t !== id; });
     $('btn-sair').hidden = !(atual && atual.user);
   }
 
   /* ---------- Estados do login ---------- */
+  var editandoDados = false;   // "Meus dados" aberto pelo Início
   function render(st) {
     atual = st;
+    if (st.fase === 'cadastro') { renderCadastro(st, false); return; }
+    if (editandoDados && st.fase === 'ativo') { return; }   // não fecha o formulário enquanto a pessoa edita
     if (st.fase !== 'ativo' || !(st.perfil && st.perfil.admin)) fecharPainel(true);
     switch (st.fase) {
       case 'semconfig': tela('t-semconfig'); break;
@@ -246,7 +285,7 @@ select { width: 100%; font: inherit; font-size: .9rem; color: var(--ink); backgr
       case 'erro': {
         tela('t-espera');
         var u = st.user || {};
-        $('espera-quem').innerHTML = quemHTML(u.displayName, u.email, u.photoURL);
+        $('espera-quem').innerHTML = quemHTML((st.perfil && st.perfil.nome) || u.displayName, u.email, u.photoURL);
         if (st.fase === 'pendente') {
           $('espera-tit').textContent = 'Aguardando liberação';
           $('espera-msg').textContent = 'Seu cadastro foi enviado ao administrador. Assim que o acesso for liberado, esta tela muda sozinha (com internet).';
@@ -266,7 +305,8 @@ select { width: 100%; font: inherit; font-size: .9rem; color: var(--ink); backgr
   function renderInicio(st) {
     tela('t-inicio');
     var p = st.perfil, u = st.user;
-    $('inicio-quem').innerHTML = quemHTML(u.displayName || p.nome, u.email || p.email, u.photoURL);
+    $('inicio-quem').innerHTML = quemHTML(p.nome || u.displayName, u.email || p.email, u.photoURL);
+    $('inicio-tel').textContent = p.telefone ? 'Telefone: ' + p.telefone : '';
     var nomeNivel = {}; NIVEIS.forEach(function (n) { nomeNivel[n.id] = n.nome; });
     var html = MODS.filter(function (m) { return M3E.nivel(p, m.id); }).map(function (m) {
       return '<a class="mod" href="' + esc(m.pagina) + '"><span class="sig">' + esc(m.sigla) + '</span>' +
@@ -278,6 +318,54 @@ select { width: 100%; font: inherit; font-size: .9rem; color: var(--ink); backgr
     $('card-admin').hidden = !adm;
     if (adm) { if (!st.adiantado) escutarUsuarios(); } else pararUsuarios();   // a lista de pessoas espera o login se confirmar
   }
+
+  /* ---------- Cadastro ---------- */
+  function renderCadastro(st, opcional) {
+    fecharPainel(true);
+    tela('t-cadastro');
+    var p = st.perfil || {}, u = st.user || {};
+    $('cad-tit').textContent = opcional ? 'Meus dados' : 'Complete seu cadastro';
+    $('cad-msg').hidden = !!opcional;
+    $('cad-cancelar').hidden = !opcional;
+    $('cad-salvar').textContent = opcional ? 'Salvar' : 'Salvar e continuar';
+    $('cad-email').value = u.email || p.email || '';
+    if (!$('f-cadastro').dataset.preenchido) {
+      $('cad-nome').value = String(p.nome || u.displayName || '').replace(/\s+/g, ' ').trim();
+      $('cad-tel').value = M3E.formatarTelefone(p.telefone || '');
+      $('f-cadastro').dataset.preenchido = '1';
+    }
+    $('cad-erro').hidden = true;
+  }
+  $('cad-tel').addEventListener('input', function () {
+    var el = this, fim = el.selectionStart === el.value.length;
+    el.value = M3E.formatarTelefone(el.value);
+    if (fim) el.setSelectionRange(el.value.length, el.value.length);
+  });
+  $('btn-meus-dados').addEventListener('click', function () {
+    if (!atual) return;
+    editandoDados = true; delete $('f-cadastro').dataset.preenchido;
+    renderCadastro(atual, true);
+  });
+  $('cad-cancelar').addEventListener('click', function () {
+    editandoDados = false; delete $('f-cadastro').dataset.preenchido;
+    if (atual) render(atual);
+  });
+  $('f-cadastro').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var b = $('cad-salvar'), err = $('cad-erro');
+    err.hidden = true;
+    if (!navigator.onLine) { err.textContent = 'Sem internet. Conecte-se para salvar o cadastro.'; err.hidden = false; return; }
+    b.disabled = true;
+    M3E.salvarCadastro($('cad-nome').value, $('cad-tel').value).then(function () {
+      var era = editandoDados;
+      editandoDados = false; delete $('f-cadastro').dataset.preenchido;
+      aviso(era ? 'Dados atualizados.' : 'Cadastro concluído.');
+      if (era && atual) render(atual);   // sem edição pendente: a escuta do perfil já leva à próxima tela
+    }, function (x) {
+      err.textContent = x && x.code ? M3E.mensagemErro(x) : (x && x.message) || 'Não foi possível salvar.';
+      err.hidden = false;
+    }).then(function () { b.disabled = false; });
+  });
 
   /* ---------- Ações de login ---------- */
   $('btn-google').addEventListener('click', function () {
@@ -336,7 +424,7 @@ select { width: 100%; font: inherit; font-size: .9rem; color: var(--ink); backgr
   document.querySelectorAll('.filtros button').forEach(function (b) { b.addEventListener('click', function () { filtrar(b.dataset.f); }); });
 
   function rascunho(u) {
-    return editando[u.id] || { status: u.status, admin: !!u.admin, modulos: Object.assign({}, u.modulos || {}) };
+    return editando[u.id] || { status: u.status, admin: !!u.admin, modulos: Object.assign({}, u.modulos || {}), nome: u.nome || '', telefone: u.telefone || '' };
   }
   function dataBR(ts) {
     if (!ts || !ts.toDate) return '—';
@@ -362,7 +450,12 @@ select { width: 100%; font: inherit; font-size: .9rem; color: var(--ink); backgr
       }).join('');
       return '<article class="user' + (u.status === 'pendente' ? ' pend' : '') + '">' +
         '<div class="quem">' + quemHTML(u.nome, u.email, u.foto) + '<span class="st ' + esc(u.status) + '">' + esc({ pendente: 'Pendente', ativo: 'Ativo', bloqueado: 'Bloqueado' }[u.status] || u.status) + '</span></div>' +
+        (M3E.cadastroCompleto(u)
+          ? '<p class="meta">Telefone: <a class="tel" href="tel:+55' + esc(String(u.telefone).replace(/\D/g, '')) + '">' + esc(u.telefone) + '</a></p>'
+          : '<p><span class="inc">Cadastro incompleto</span> <span class="meta">a pessoa ainda não informou nome completo e telefone no app.</span></p>') +
         '<div class="grade">' +
+          '<div><label class="lbl" for="n-' + esc(u.id) + '">Nome completo</label><input id="n-' + esc(u.id) + '" data-u="' + esc(u.id) + '" data-campo="nome" maxlength="120" value="' + esc(r.nome) + '"></div>' +
+          '<div><label class="lbl" for="t-' + esc(u.id) + '">Telefone</label><input id="t-' + esc(u.id) + '" type="tel" inputmode="numeric" data-u="' + esc(u.id) + '" data-campo="telefone" maxlength="15" placeholder="(11) 98765-4321" value="' + esc(r.telefone) + '"></div>' +
           '<div><label class="lbl" for="s-' + esc(u.id) + '">Situação</label>' +
           '<select id="s-' + esc(u.id) + '" data-u="' + esc(u.id) + '" data-campo="status"' + (eu ? ' disabled' : '') + '>' +
             ['pendente', 'ativo', 'bloqueado'].map(function (s) { return '<option value="' + s + '"' + (r.status === s ? ' selected' : '') + '>' + { pendente: 'Pendente', ativo: 'Liberado', bloqueado: 'Bloqueado' }[s] + '</option>'; }).join('') +
@@ -387,16 +480,23 @@ select { width: 100%; font: inherit; font-size: .9rem; color: var(--ink); backgr
     if (el.dataset.mod) { if (el.value) r.modulos[el.dataset.mod] = el.value; else delete r.modulos[el.dataset.mod]; }
     else if (el.dataset.campo === 'status') r.status = el.value;
     else if (el.dataset.campo === 'admin') r.admin = el.checked;
+    else if (el.dataset.campo === 'nome') r.nome = el.value.replace(/\s+/g, ' ').trim();
+    else if (el.dataset.campo === 'telefone') r.telefone = M3E.formatarTelefone(el.value);
     editando[id] = r;
     renderUsuarios();
   });
+  $('users').addEventListener('input', function (e) {
+    if (e.target.dataset.campo === 'telefone') e.target.value = M3E.formatarTelefone(e.target.value);
+  });
 
   function salvar(id, dados) {
-    return M3E.db.collection('usuarios').doc(id).update({
-      status: dados.status, admin: !!dados.admin, modulos: dados.modulos,
+    var mud = { status: dados.status, admin: !!dados.admin, modulos: dados.modulos };
+    if (dados.nome != null) mud.nome = dados.nome;
+    if (dados.telefone != null) mud.telefone = dados.telefone;
+    return M3E.db.collection('usuarios').doc(id).update(Object.assign(mud, {
       atualizadoEm: firebase.firestore.FieldValue.serverTimestamp(),
       atualizadoPor: (atual && atual.user && atual.user.email) || ''
-    });
+    })).then(function () { M3E.avisarPlanilhaUsuarios(); });
   }
   $('users').addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b) return;
@@ -409,6 +509,9 @@ select { width: 100%; font: inherit; font-size: .9rem; color: var(--ink); backgr
       MODS.forEach(function (m) { dados.modulos[m.id] = NIVEIS[0].id; });
     } else dados = editando[id];
     if (!dados) return;
+    if (dados.nome != null && dados.nome !== (u.nome || '') && !M3E.nomeValido(dados.nome)) { aviso('Nome completo inválido (nome e sobrenome).', 4500); return; }
+    if (dados.telefone && dados.telefone !== (u.telefone || '') && !M3E.telefoneValido(dados.telefone)) { aviso('Telefone inválido. Use DDD + número.', 4500); return; }
+    if (dados.telefone === '' && !u.telefone) delete dados.telefone;
     if (dados.status === 'ativo' && !dados.admin && !Object.keys(dados.modulos).length) {
       aviso('Escolha ao menos um módulo para liberar o acesso.', 4500); return;
     }
