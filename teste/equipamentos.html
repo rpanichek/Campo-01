@@ -560,7 +560,10 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
     var pz = k.split(':');
     box.querySelectorAll('button').forEach(function (x) { x.disabled = true; });
     chamar({ acao: 'eq_aceite', id: pz[1], tipo: pz[0], n: pz[2] ? Number(pz[2]) : 0, aceitar: acao === 'sim', motivo: motivo }).then(function (j) {
-      recusando = ''; guardarRet(j.ret); dbSet('snap', snap); render();
+      recusando = ''; guardarRet(j.ret); dbSet('snap', snap);
+      fila.push({ opId: novoOp(), tipo: 'pdf', id: pz[1], chave: pz[0] === 'ret' ? 'ret' : 'dev' + pz[2], por: meuEmail(), criadoEm: Date.now() });
+      salvarFila().then(function () { setTimeout(sincronizar, 400); });
+      render();
       if (pilha.indexOf('panel-det') >= 0) desenharDetalhe();
       aviso(acao === 'sim' ? (pz[0] === 'ret' ? 'Retirada aceita.' : 'Recebimento confirmado.') : 'Recusa registrada. O administrador vai verificar.', 4500);
     }, function (e2) { aviso('Não foi possível enviar: ' + ((e2 && e2.message) || 'erro'), 6000); renderAprov(); });
@@ -1111,10 +1114,15 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
     doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor.apply(doc, CINZA);
     doc.text(a, P.M, P.y + 4.5); doc.text(b, P.M + w + 16, P.y + 4.5); P.y += 10;
   }
+  // Tabela "Registro de aprovação": quem registrou e quem aceitou/recusou, com data e hora (login no app).
+  function registroAprovacao(P, linhas) {
+    P.espaco(34); P.rotulo('Registro de aprovação no app M3E Campo', P.M, P.y); P.y += 3;
+    P.tabela([{ t: 'Evento', w: 0.27, b: true, cor: function (l) { return /RECUSAD/.test(l[0]) ? VERMELHO : NAVY; } }, { t: 'Quem', w: 0.5 }, { t: 'Data e hora', w: 0.23 }], linhas);
+  }
   function termoRetirada(r, b, urlVideo) {
     var P = novoDoc('Termo de Retirada de Equipamentos', r.id + '  ·  ' + dataHora(r.retirada.em)), doc = P.doc, M = P.M, c2 = P.CW / 2;
     P.y += Math.max(P.campo(M, P.y, c2, 'Colaborador', r.colaborador), P.campo(M + c2, P.y, c2, 'Projeto de uso', r.projetos[0] ? r.projetos[0].p : '')) + 4;
-    P.y += Math.max(P.campo(M, P.y, c2, 'Data e hora da retirada', dataHora(r.retirada.em)), P.campo(M + c2, P.y, c2, 'Registrado por', r.retirada.por)) + 4;
+    P.y += Math.max(P.campo(M, P.y, c2, 'Data e hora da retirada', dataHora(r.retirada.em)), P.campo(M + c2, P.y, c2, 'Registrado por', r.retirada.porNome ? r.retirada.porNome + ' (' + r.retirada.por + ')' : r.retirada.por)) + 4;
     P.local(r.retirada, 'Local da retirada');
     P.linha(); P.y += 6;
     P.rotulo('Equipamentos retirados (' + r.itens.length + ')', M, P.y); P.y += 3;
@@ -1123,7 +1131,11 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
     if (r.retirada.obs) { P.rotulo('Observações', M, P.y); P.y += 4.5; P.texto(r.retirada.obs); P.y += 3; }
     P.espaco(30); P.rotulo('Termo de responsabilidade', M, P.y); P.y += 4.5; P.texto(TERMO, 9.5);
     P.y += 1;
-    if (r.aceite) P.texto('Retirada registrada no app M3E Campo em ' + dataHora(r.retirada.em) + ' por ' + (r.retirada.porNome || r.retirada.por || '-') + ' em nome de ' + r.colaborador + '. O aceite de ' + r.colaborador + ' é feito no próprio app, com o login dele, e fica registrado com data e hora na planilha de movimentações.', 8, CINZA);
+    if (r.aceite) registroAprovacao(P, [
+      ['Retirada registrada', (r.retirada.porNome || r.retirada.por || '-') + (r.retirada.porNome && r.retirada.por ? ' (' + r.retirada.por + ')' : '') + ', em nome de ' + r.colaborador, dataHora(r.retirada.em)],
+      r.aceite.status === 'pendente' ? ['Aceite do retirante', 'Aguardando o aceite de ' + r.colaborador + ' no app', '-']
+        : [r.aceite.status === 'aceita' ? 'Retirada aceita' : 'Retirada RECUSADA', r.colaborador + ' (login no app)' + (r.aceite.motivo ? ' · motivo: ' + r.aceite.motivo : ''), dataHora(r.aceite.em)]
+    ]);
     else P.texto('Aceite digital no app M3E Campo em ' + dataHora(r.retirada.em) + ', registrado por ' + (r.retirada.porNome ? r.retirada.porNome + ' (' + r.retirada.por + ')' : (r.retirada.por || '-')) + '.', 8, CINZA);
     assinaturas(P, r.colaborador, 'Metro Cúbico Engenharia');
     P.rodape('Retirada ' + r.id + ' · ' + r.colaborador);
@@ -1137,7 +1149,7 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
     P.local(d, 'Local da devolução');
     P.linha(); P.y += 6;
     var nome = {}; r.itens.forEach(function (i) { nome[i.c] = i; });
-    P.rotulo('Equipamentos devolvidos (' + d.itens.length + ')', M, P.y); P.y += 3;
+    P.rotulo((d.aprov && d.aprov.status === 'recusada' ? 'Equipamentos apresentados na devolução - recebimento recusado (' : 'Equipamentos devolvidos (') + d.itens.length + ')', M, P.y); P.y += 3;
     P.tabela([{ t: 'Código', w: 0.17, b: true }, { t: 'Equipamento', w: 0.38 }, { t: 'Situação', w: 0.45, cor: function (l) { return l[3] ? VERMELHO : NAVY; } }],
       d.itens.map(function (i) { return [i.c, (nome[i.c] || {}).d, i.est === 'avaria' ? 'Avaria: ' + i.nota : 'Devolvido em ordem', i.est === 'avaria']; }));
     if (r.pendentes.length) {
@@ -1148,7 +1160,11 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
     P.tabela([{ t: 'Projeto', w: 0.6 }, { t: 'Desde', w: 0.4 }], r.projetos.map(function (p) { return [p.p, dataHora(p.em)]; }));
     P.video(b && b.quadros, b && b.dur, urlVideo, 'Vídeo da devolução');
     if (d.obs) { P.rotulo('Observações', M, P.y); P.y += 4.5; P.texto(d.obs); P.y += 3; }
-    if (d.aprov) { P.texto('Devolução registrada no app por ' + (d.porNome || d.por || '-') + '. ' + d.recebido + ' confirma o recebimento no próprio app, com o login dele; a confirmação fica registrada com data e hora na planilha de movimentações.', 8, CINZA); P.y += 2; }
+    if (d.aprov) registroAprovacao(P, [
+      ['Devolução registrada', (d.porNome || d.por || '-') + (d.porNome && d.por ? ' (' + d.por + ')' : '') + ', entregue a ' + d.recebido, dataHora(d.em)],
+      d.aprov.status === 'pendente' ? ['Confirmação do recebimento', 'Aguardando ' + d.recebido + ' confirmar no app', '-']
+        : [d.aprov.status === 'aceita' ? 'Recebimento confirmado' : 'Recebimento RECUSADO', d.recebido + ' (login no app)' + (d.aprov.motivo ? ' · motivo: ' + d.aprov.motivo : ''), dataHora(d.aprov.em)]
+    ]);
     assinaturas(P, r.colaborador, d.recebido + ' (recebe)');
     if (b && b.fotos && b.fotos.length) P.fotos(b.fotos, 'Fotos da avaria');
     P.rodape('Devolução ' + n + ' · ' + r.id + ' · ' + r.colaborador);
@@ -1199,7 +1215,27 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
     $('sinc-txt').textContent = t; $('sinc').classList.toggle('erro', !!erroSinc || !!nErr);
     $('btn-sinc').disabled = sincronizando;
   }
+  // Refaz o termo depois de um aceite/recusa, com o registro da aprovação (imagens guardadas no Drive por quem registrou).
+  function refazerTermo(op) {
+    etapa('Atualizando o termo de ' + op.id + ' com a aprovação…');
+    return chamar({ acao: 'eq_midia', id: op.id, chave: op.chave }).then(function (j) {
+      var r = snap.retiradas.filter(function (x) { return x.id === op.id; })[0];
+      if (!r) throw new Error('Retirada não encontrada.');
+      var m = j.midia || {}, a = r.arquivos || {}, v = a[op.chave + '_video'];
+      var link = v ? v.url : (j.midia && !j.midia.video ? '' : (r.pastaUrl || ''));   // vídeo ainda subindo: aponta para a pasta
+      var doc = op.chave === 'ret' ? termoRetirada(r, m, link) : termoDevolucao(r, Number(op.chave.slice(3)), m, link);
+      return blobBase64(doc.output('blob'));
+    }).then(function (b64) { return chamar({ acao: 'eq_arquivo', id: op.id, chave: op.chave, tipo: 'pdf', dados: b64 }); })
+      .then(function (j) { guardarRet(j.ret); return true; });
+  }
+  function aprovPendente(r, chave) {
+    if (!r) return false;
+    if (chave === 'ret') return !!(r.aceite && r.aceite.status === 'pendente');
+    var d = (r.devolucoes || []).filter(function (x) { return 'dev' + x.n === chave; })[0];
+    return !!(d && d.aprov && d.aprov.status === 'pendente');
+  }
   function passo(op) {
+    if (op.tipo === 'pdf') return refazerTermo(op);
     var p = Promise.resolve();
     if (!op.registrado) {
       p = p.then(function () {
@@ -1221,6 +1257,14 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
       var doc = op.tipo === 'ret' ? termoRetirada(r, b, link) : termoDevolucao(r, op.n, b, link);
       return blobBase64(doc.output('blob')).then(function (b64) { return chamar({ acao: 'eq_arquivo', id: op.id, chave: chave, tipo: 'pdf', dados: b64 }); })
         .then(function (j) { op.pdfOk = true; guardarRet(j.ret); return salvarFila(); });
+    }).then(function () {
+      // Vai precisar de aprovação: guarda as imagens do termo para quem aprovar refazer o PDF com o registro.
+      var r = snap.retiradas.filter(function (x) { return x.id === op.id; })[0];
+      if (op.midiaOk || !aprovPendente(r, chave) || !((b.quadros && b.quadros.length) || (b.fotos && b.fotos.length))) return;
+      etapa('Guardando as imagens do termo de ' + op.id + '…');
+      var json = JSON.stringify({ quadros: b.quadros || [], dur: b.dur || 0, fotos: b.fotos || [], video: !!b.video });
+      return blobBase64(new Blob([json], { type: 'application/json' })).then(function (b64) { return chamar({ acao: 'eq_arquivo', id: op.id, chave: chave, tipo: 'midia', dados: b64 }); })
+        .then(function (j) { op.midiaOk = true; guardarRet(j.ret); return salvarFila(); });
     }).then(function () {
       if (!b.video || op.videoOk) return;
       return enviarVideo(op, b, chave);
