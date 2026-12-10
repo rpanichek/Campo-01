@@ -13,5 +13,12 @@ window.M3E_MODULOS = [
     descricao: 'Coleta de dados de topografia com GPS, fotos e PDF.',
     pagina: 'relatorio.html',
     sigla: 'RC'
+  },
+  {
+    id: 'equipamentos',
+    nome: 'Retirada e Devolução de Equipamentos',
+    descricao: 'Controle de saída e volta dos equipamentos de campo, com vídeo e termo em PDF.',
+    pagina: 'equipamentos.html',
+    sigla: 'EQ'
   }
 ];
