@@ -630,7 +630,7 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
   function iniciarGravacao() {
     if (!vid.stream) return;
     var mime = tipoGravacao();
-    try { vid.rec = new MediaRecorder(vid.stream, { mimeType: mime, videoBitsPerSecond: 1200000, audioBitsPerSecond: 64000 }); }
+    try { vid.rec = new MediaRecorder(vid.stream, { mimeType: mime, videoBitsPerSecond: 800000, audioBitsPerSecond: 64000 }); }
     catch (e) { try { vid.rec = new MediaRecorder(vid.stream); } catch (x) { aviso('Não foi possível iniciar a gravação.'); return; } }
     vid.partes = []; vid.quadros = []; vid.mime = vid.rec.mimeType || mime; vid.t0 = Date.now();
     var tam = 0;
@@ -995,7 +995,7 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
         P.y += h + 5;
       } else P.y += 3;
       doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor.apply(doc, NAVY);
-      if (url) { var t = 'Assistir ao vídeo no Drive', tw = doc.getTextWidth(t); doc.textWithLink(t, M, P.y, { url: url }); doc.setLineWidth(0.2); doc.setDrawColor.apply(doc, NAVY); doc.line(M, P.y + 0.6, M + tw, P.y + 0.6); }
+      if (url) { var t = url.indexOf('/folders/') >= 0 ? 'Assistir ao vídeo na pasta da retirada no Drive' : 'Assistir ao vídeo no Drive', tw = doc.getTextWidth(t); doc.textWithLink(t, M, P.y, { url: url }); doc.setLineWidth(0.2); doc.setDrawColor.apply(doc, NAVY); doc.line(M, P.y + 0.6, M + tw, P.y + 0.6); }
       else { doc.setFont('helvetica', 'normal'); doc.setTextColor.apply(doc, CINZA); doc.text('Sem vídeo.', M, P.y); }
       P.y += 8;
     };
@@ -1073,7 +1073,7 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
     var ctl = window.AbortController ? new AbortController() : null, tempo = null;
     return u.getIdToken().then(function (tok) {
       dados.token = tok; var corpo = JSON.stringify(dados);
-      if (ctl) tempo = setTimeout(function () { ctl.abort(); }, limiteMs || Math.min(900000, Math.max(90000, 60000 + 30000 * corpo.length / 1048576)));
+      if (ctl) tempo = setTimeout(function () { ctl.abort(); }, limiteMs || Math.min(1200000, Math.max(120000, 90000 + 150000 * corpo.length / 1048576)));
       return fetch(URL_PLANILHA, { method: 'POST', body: corpo, redirect: 'follow', signal: ctl ? ctl.signal : undefined });
     }, function () { throw erroRede('login expirado'); }).then(function (r) {
       clearTimeout(tempo);
@@ -1094,10 +1094,11 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
   }
 
   /* ---------- Sincronização (fila → planilha e Drive) ---------- */
-  var sincronizando = false, erroSinc = '', ultimaSinc = 0;
+  var sincronizando = false, erroSinc = '', ultimaSinc = 0, envioAtual = '';
+  function etapa(txt) { envioAtual = txt; statusSinc(); }
   function statusSinc() {
     var n = fila.filter(function (o) { return !o.erro; }).length, nErr = fila.filter(function (o) { return o.erro; }).length, t;
-    if (sincronizando) t = 'Enviando registros…';
+    if (sincronizando) t = envioAtual || 'Enviando registros…';
     else if (!navigator.onLine) t = n ? n + ' registro(s) aguardando internet.' : 'Sem internet: mostrando os dados guardados' + (snap.agora ? ' de ' + dataHora(snap.agora) : '') + '.';
     else if (erroSinc) t = 'Falha ao atualizar: ' + erroSinc + '. O app tenta de novo sozinho.';
     else if (n) t = n + ' registro(s) aguardando envio.';
@@ -1116,19 +1117,23 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
       }).then(function (j) { op.registrado = true; if (j.n) op.n = j.n; guardarRet(j.ret); return salvarFila(); });
     }
     if (op.tipo === 'proj') return p.then(function () { return true; });
-    var chave = op.tipo === 'ret' ? 'ret' : 'dev' + op.n, b = null;
+    var chave = 'ret', b = null;
     return p.then(function () { return dbGet('b:' + op.opId); }).then(function (x) {
       b = x || {}; chave = op.tipo === 'ret' ? 'ret' : 'dev' + op.n;
-      if (!b.video || op.videoOk) return;
-      return blobBase64(b.video).then(function (b64) { return chamar({ acao: 'eq_arquivo', id: op.id, chave: chave, tipo: 'video', mime: b.mime, dados: b64 }); })
-        .then(function (j) { op.videoOk = true; op.videoUrl = j.url; guardarRet(j.ret); return salvarFila(); });
-    }).then(function () {
       if (op.pdfOk) return;
+      // PDF primeiro: é pequeno e sobe rápido. Se o vídeo ainda não subiu, o link do PDF aponta para a pasta da retirada.
       var r = snap.retiradas.filter(function (x) { return x.id === op.id; })[0];
       if (!r) throw new Error('Retirada não encontrada no servidor.');
-      var doc = op.tipo === 'ret' ? termoRetirada(r, b, op.videoUrl) : termoDevolucao(r, op.n, b, op.videoUrl);
+      var link = op.videoUrl || (b.video ? r.pastaUrl : '');
+      etapa('Enviando o termo em PDF de ' + op.id + '…');
+      var doc = op.tipo === 'ret' ? termoRetirada(r, b, link) : termoDevolucao(r, op.n, b, link);
       return blobBase64(doc.output('blob')).then(function (b64) { return chamar({ acao: 'eq_arquivo', id: op.id, chave: chave, tipo: 'pdf', dados: b64 }); })
         .then(function (j) { op.pdfOk = true; guardarRet(j.ret); return salvarFila(); });
+    }).then(function () {
+      if (!b.video || op.videoOk) return;
+      etapa('Enviando o vídeo de ' + op.id + ' (' + mb(b.video.size) + '). Mantenha o app aberto…');
+      return blobBase64(b.video).then(function (b64) { return chamar({ acao: 'eq_arquivo', id: op.id, chave: chave, tipo: 'video', mime: b.mime, dados: b64 }); })
+        .then(function (j) { op.videoOk = true; op.videoUrl = j.url; guardarRet(j.ret); return salvarFila(); });
     }).then(function () { return true; });
   }
   function sincronizar(manual) {
@@ -1150,13 +1155,14 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
     }
     proximo().then(function () {
       if (parar) return;
+      etapa('Atualizando a lista…');
       return chamar({ acao: 'eq_estado' }).then(function (j) {
         snap = { listas: j.listas, retiradas: j.retiradas, agora: j.agora || Date.now(), links: j.links || null };
         // registros ainda na fila que o servidor já aplicou continuam valendo o que veio agora
         return dbSet('snap', snap);
       }, function (e) { erroSinc = e.message; });
     }).catch(function (e) { erroSinc = (e && e.message) || 'erro'; }).then(function () {
-      sincronizando = false; ultimaSinc = Date.now(); render(); mostrarLinks();
+      sincronizando = false; envioAtual = ''; ultimaSinc = Date.now(); render(); mostrarLinks();
       if (pilha.indexOf('panel-det') >= 0) desenharDetalhe();
       if (enviados) aviso(enviados === 1 ? 'Registro enviado ao Drive.' : enviados + ' registros enviados ao Drive.', 4000);
       else if (manual === true && erroSinc) aviso('Não foi possível atualizar: ' + erroSinc, 6000);
