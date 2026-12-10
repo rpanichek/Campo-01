@@ -4,8 +4,8 @@
 (function () {
   'use strict';
   var M3E = window.M3E = window.M3E || {};
-  M3E.versao = '35';
-  M3E.URL_SCRIPT = 'https://script.google.com/macros/s/AKfycbwQBO8Dx7zY4aL5EUeG9ADMkcQDh0NNGhP9NweLAxBZIJFp4EFlhL9z1Tn_ZcmxlvtN/exec';
+  M3E.versao = '36';
+  M3E.URL_SCRIPT = 'https://script.google.com/macros/s/AKfycbyIdnwmHeHO1Qx7dNNXernbNrh_ADPKYKC_CG8d6XqedUsE0YSRJVNjPnrXrewEojPyOw/exec';
 
   var cfg = window.M3E_FIREBASE || {};
   M3E.configurado = !!(cfg.apiKey && cfg.projectId && window.firebase);

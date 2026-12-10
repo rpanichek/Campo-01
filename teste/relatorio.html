@@ -435,7 +435,7 @@ button { font: inherit; cursor: pointer; }
     <button id="btn-clear" class="btn danger" type="button">Limpar dados deste ponto</button>
   </section>
 
-  <div class="foot"><span id="saved">O rascunho é guardado automaticamente neste aparelho.</span><span>Versão 35</span></div>
+  <div class="foot"><span id="saved">O rascunho é guardado automaticamente neste aparelho.</span><span>Versão 36</span></div>
 </main>
 
 <div class="bar">
@@ -1880,7 +1880,7 @@ button { font: inherit; cursor: pointer; }
 
   /* ---------- Planilha e Drive (App da Web do Google Apps Script) ---------- */
   // Endereço do App da Web publicado no script da planilha "Listas - Relatório de Campo".
-  var URL_PLANILHA = 'https://script.google.com/macros/s/AKfycbwQBO8Dx7zY4aL5EUeG9ADMkcQDh0NNGhP9NweLAxBZIJFp4EFlhL9z1Tn_ZcmxlvtN/exec';
+  var URL_PLANILHA = 'https://script.google.com/macros/s/AKfycbyIdnwmHeHO1Qx7dNNXernbNrh_ADPKYKC_CG8d6XqedUsE0YSRJVNjPnrXrewEojPyOw/exec';
   function erroRede(msg) { var e = new Error(msg); e.rede = true; return e; }   // problema de conexão: vale para a fila toda
   function chamarPlanilha(dados) {
     if (!URL_PLANILHA || !navigator.onLine) return Promise.reject(erroRede('offline'));
