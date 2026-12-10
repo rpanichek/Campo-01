@@ -955,12 +955,12 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
 
   /* ---------- PDF (termos) ---------- */
   var LOGO = null;
-  (function () { var im = new Image(); im.onload = function () { try { var cv = document.createElement('canvas'); cv.width = im.naturalWidth; cv.height = im.naturalHeight; cv.getContext('2d').drawImage(im, 0, 0); LOGO = { src: cv.toDataURL('image/png'), w: cv.width, h: cv.height }; } catch (e) {} }; im.src = 'logo-m3e.png'; })();
+  (function () { var im = new Image(); im.onload = function () { try { var s = Math.min(1, 600 / im.naturalWidth), cv = document.createElement('canvas'); cv.width = Math.round(im.naturalWidth * s); cv.height = Math.round(im.naturalHeight * s); var cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(im, 0, 0, cv.width, cv.height); LOGO = { src: cv.toDataURL('image/jpeg', 0.9), w: cv.width, h: cv.height }; } catch (e) {} }; im.src = 'logo-m3e.png'; })();
   var NAVY = [45, 67, 136], CINZA = [87, 87, 86], LINHA = [211, 215, 227], PAINEL = [243, 245, 250], VERMELHO = [179, 38, 30];
   function novoDoc(titulo, sub) {
     var J = window.jspdf && window.jspdf.jsPDF; if (!J) throw new Error('Biblioteca de PDF não carregada.');
-    var doc = new J({ unit: 'mm', format: 'a4' }), W = 210, M = 14;
-    if (LOGO) { var lh = 17; doc.addImage(LOGO.src, 'PNG', M, 7, lh * LOGO.w / LOGO.h, lh); }
+    var doc = new J({ unit: 'mm', format: 'a4', compress: true }), W = 210, M = 14;
+    if (LOGO) { var lh = 17; doc.addImage(LOGO.src, 'JPEG', M, 7, lh * LOGO.w / LOGO.h, lh); }
     else { doc.setTextColor.apply(doc, NAVY); doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.text('METRO CÚBICO ENGENHARIA', M, 16); }
     doc.setTextColor.apply(doc, NAVY); doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.text(titulo, W - M, 13, { align: 'right' });
     doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor.apply(doc, CINZA); doc.text(sub, W - M, 19.5, { align: 'right' });
@@ -1138,11 +1138,78 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
         .then(function (j) { op.pdfOk = true; guardarRet(j.ret); return salvarFila(); });
     }).then(function () {
       if (!b.video || op.videoOk) return;
-      etapa('Enviando o vídeo de ' + op.id + ' (' + mb(b.video.size) + '). Mantenha o app aberto…');
-      return blobBase64(b.video).then(function (b64) { return chamar({ acao: 'eq_arquivo', id: op.id, chave: chave, tipo: 'video', mime: b.mime, dados: b64 }); })
-        .then(function (j) { op.videoOk = true; op.videoUrl = j.url; guardarRet(j.ret); return salvarFila(); });
+      return enviarVideo(op, b, chave);
     }).then(function () { return true; });
   }
+  /* ---------- Vídeo: envio direto do celular para o Drive ----------
+     O script cria uma sessão de envio (resumable upload) na pasta da retirada e o vídeo sobe em partes de 2 MB,
+     sem passar pelo Apps Script e sem base64 (33% menor). Se a internet cair, continua de onde parou.
+     Se o navegador não permitir o envio direto, usa o caminho antigo (base64 pelo script). */
+  var PARTE = 2 * 1024 * 1024;   // múltiplo de 256 KB, exigido pelo Drive
+  function erroEnvio(msg, extra) { var e = erroRede(msg); if (extra) Object.keys(extra).forEach(function (k) { e[k] = extra[k]; }); return e; }
+  function fimDoRange(r) { var rg = r.headers.get('Range'); var m = rg && /-(\d+)$/.exec(rg); return m ? parseInt(m[1], 10) + 1 : null; }
+  function enviarVideo(op, b, chave) {
+    var total = b.video.size, mime = String(b.mime || b.video.type || 'video/mp4').split(';')[0];
+    function progresso(pos) { etapa('Enviando o vídeo de ' + op.id + ': ' + Math.floor(pos * 100 / total) + '% de ' + mb(total) + '. Mantenha o app aberto…'); }
+    function registrar(j) { op.videoOk = true; op.videoUrl = j.url; op.up = null; guardarRet(j.ret); return salvarFila(); }
+    function viaScript() {
+      etapa('Enviando o vídeo de ' + op.id + ' (' + mb(total) + '). Mantenha o app aberto…');
+      return blobBase64(b.video).then(function (b64) { return chamar({ acao: 'eq_arquivo', id: op.id, chave: chave, tipo: 'video', mime: mime, dados: b64 }); }).then(registrar);
+    }
+    if (!window.fetch || !window.AbortController) return viaScript();
+    var enviouAlgo = false, novas = 0;
+    function sessao() {
+      if (op.up && op.up.url && op.up.total === total && Date.now() - op.up.em < 6 * 86400000) return Promise.resolve();
+      if (++novas > 2) return Promise.reject(new Error('Não foi possível iniciar o envio do vídeo.'));
+      etapa('Preparando o envio do vídeo de ' + op.id + '…');
+      return chamar({ acao: 'eq_sessao', id: op.id, chave: chave, mime: mime, tamanho: total })
+        .then(function (j) { op.up = { url: j.url, total: total, em: Date.now(), pos: 0 }; return salvarFila(); });
+    }
+    function put(corpo, faixa, limite) {
+      var ctl = new AbortController(), tm = setTimeout(function () { ctl.abort(); }, limite);
+      return fetch(op.up.url, { method: 'PUT', body: corpo, headers: { 'Content-Range': faixa }, signal: ctl.signal }).then(function (r) {
+        clearTimeout(tm);
+        if (r.status === 200 || r.status === 201) return r.json().then(function (j) { return { fim: true, id: j.id }; });
+        if (r.status === 308) return { fim: false, pos: fimDoRange(r) };
+        if (r.status === 404 || r.status === 410) return { expirada: true };
+        throw erroEnvio('o Drive recusou o envio (HTTP ' + r.status + ')');
+      }, function (e) {
+        clearTimeout(tm);
+        throw erroEnvio(e && e.name === 'AbortError' ? 'o envio do vídeo demorou demais' : 'a conexão caiu durante o envio do vídeo', { falhaFetch: true });
+      });
+    }
+    function laco(pos) {
+      if (pos >= total) return consulta();   // tudo enviado: pergunta ao Drive pelo arquivo
+      progresso(pos);
+      var fim = Math.min(total, pos + PARTE);
+      return put(b.video.slice(pos, fim), 'bytes ' + pos + '-' + (fim - 1) + '/' + total, 240000).then(function (x) {
+        enviouAlgo = true;
+        if (x.fim) return x.id;
+        if (x.expirada) { op.up = null; return sessao().then(function () { return laco(0); }); }
+        op.up.pos = x.pos == null ? fim : x.pos;
+        return salvarFila().then(function () { return laco(op.up.pos); });
+      });
+    }
+    function consulta() {   // quanto o Drive já recebeu (retomada depois de queda ou de fechar o app)
+      return put(null, 'bytes */' + total, 60000).then(function (x) {
+        if (x.fim) return x.id;
+        if (x.expirada || x.pos == null) { op.up = null; return sessao().then(function () { return laco(0); }); }
+        op.up.pos = x.pos; return laco(x.pos);
+      });
+    }
+    return sessao().then(function () { return op.up.pos ? consulta() : laco(0); })
+      .then(function (id) {
+        etapa('Registrando o vídeo de ' + op.id + '…');
+        return chamar({ acao: 'eq_arquivo', id: op.id, chave: chave, tipo: 'video', arquivo: id });
+      })
+      .then(registrar, function (e) {
+        // Primeira parte falhou com internet ativa: este navegador não aceita o envio direto. Usa o caminho antigo.
+        // (pode ser só uma queda: na próxima vez tenta o envio direto de novo)
+        if (e && e.falhaFetch && !enviouAlgo && navigator.onLine && !(op.up && op.up.pos)) return viaScript();
+        throw e;
+      });
+  }
+
   function sincronizar(manual) {
     if (sincronizando) return;
     if (!navigator.onLine || !(window.M3E.auth && window.M3E.auth.currentUser)) { if (manual === true) aviso(navigator.onLine ? 'Login ainda não confirmado. Aguarde alguns segundos.' : 'Sem internet.'); statusSinc(); return; }
@@ -1185,7 +1252,7 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
       if (enviados) aviso(enviados === 1 ? 'Registro enviado ao Drive.' : enviados + ' registros enviados ao Drive.', 4000);
       else if (manual === true && erroSinc && !/ocupado/i.test(erroSinc)) aviso('Não foi possível atualizar: ' + erroSinc, 6000);
       // Google ocupado com outro envio: tenta de novo em 30 s, sem esperar o ciclo de 2 minutos.
-      if (/ocupado/i.test(erroSinc)) { clearTimeout(tReenvio); tReenvio = setTimeout(sincronizar, 30000); }
+      if (erroSinc && navigator.onLine && (/ocupado/i.test(erroSinc) || fila.some(function (o) { return !o.erro; }))) { clearTimeout(tReenvio); tReenvio = setTimeout(sincronizar, 30000); }
     });
   }
   $('btn-sinc').addEventListener('click', function () { sincronizar(true); });
