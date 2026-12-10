@@ -4,7 +4,7 @@
 // Sem nível no módulo = Sem acesso.
 window.M3E_NIVEIS = [
   { id: 'preencher', nome: 'Preenchimento', descricao: 'Lança só em seu nome e vê só os seus registros.' },
-  { id: 'revisar', nome: 'Revisão', descricao: 'Também lança em nome de outras pessoas e recebe devoluções de equipamentos.' },
+  { id: 'revisar', nome: 'Revisão', descricao: 'Em Equipamentos, também lança em nome de outras pessoas e recebe devoluções. No Relatório, igual ao Preenchimento.' },
   { id: 'configurar', nome: 'Configuração', descricao: 'Acesso total: todos os registros, listas e ajustes.' }
 ];
 

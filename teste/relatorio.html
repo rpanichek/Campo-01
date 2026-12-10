@@ -435,7 +435,7 @@ button { font: inherit; cursor: pointer; }
     <button id="btn-clear" class="btn danger" type="button">Limpar dados deste ponto</button>
   </section>
 
-  <div class="foot"><span id="saved">O rascunho é guardado automaticamente neste aparelho.</span><span>Versão 36</span></div>
+  <div class="foot"><span id="saved">O rascunho é guardado automaticamente neste aparelho.</span><span>Versão 37</span></div>
 </main>
 
 <div class="bar">
@@ -673,7 +673,7 @@ button { font: inherit; cursor: pointer; }
         <ul>
           <li>Os PDFs ficam na pasta <b>Relatórios de Campo</b> do Drive da M3E: Projeto / Data / Técnico de Campo.</li>
           <li>Revisões geram arquivos novos (_R01, _R02…); exclusões no app marcam os arquivos como <b>_anulado</b>.</li>
-          <li>Quem pode usar o app e com qual nível (Preenchimento ou Configuração) é definido pelo administrador na tela inicial.</li>
+          <li>Quem pode usar o app e com qual nível (Preenchimento, Revisão ou Configuração) é definido pelo administrador na tela inicial. No Relatório, Revisão funciona igual ao Preenchimento.</li>
         </ul>
       </div>
     </details>
@@ -725,7 +725,8 @@ button { font: inherit; cursor: pointer; }
       vert: '', lat: '', lon: '', acc: null, alt: null, gpsHora: null, gpsFonte: '',
       equip: manter.equip || '', altAnt: '', tipoAlt: '', obs: '', fotos: [],
       drenTipo: '', drenOutro: '', cotaFundo: '', diamTubo: '', pontos: [],
-      id: null, salvoEm: null, sujo: false
+      id: null, salvoEm: null, sujo: false,
+      dataManual: false   // a pessoa escolheu a data no campo: não volta para hoje ao reabrir o rascunho
     };
   }
 
@@ -775,10 +776,58 @@ button { font: inherit; cursor: pointer; }
       } catch (e) { ok(false); }
     });
   }
-  var tSalvar = null, rascunhoFalhou = false, edicoes = 0;
+  function dbChaves() {
+    return new Promise(function (ok) {
+      if (!idb) return ok([]);
+      try {
+        var st = idb.transaction('kv').objectStore('kv');
+        if (!st.getAllKeys) return ok([]);
+        var rq = st.getAllKeys();
+        rq.onsuccess = function () { ok(rq.result || []); };
+        rq.onerror = function () { ok([]); };
+      } catch (e) { ok([]); }
+    });
+  }
+  // Lista de relatórios (indice): ler-alterar-gravar com trava entre abas/janelas do app, relendo a lista do banco
+  // dentro da trava, para uma aba não apagar o que outra acabou de gravar. alterar(lista) devolve a lista nova.
+  function comIndice(alterar) {
+    function rodar() {
+      return dbGet('indice').then(function (ind) {
+        if (Array.isArray(ind)) indice = ind;
+        indice = alterar(indice.slice()) || indice;
+        return dbSet('indice', indice);
+      });
+    }
+    var p = (navigator.locks && navigator.locks.request) ? navigator.locks.request('m3e-relatorio-indice', rodar) : rodar();
+    return p.catch(function () { return false; });
+  }
+  // Relatório gravado (r:<id>) que ficou fora da lista (falha ao gravar a lista, outra aba) volta para ela.
+  function recuperarIndice() {
+    return dbChaves().then(function (chaves) {
+      var tem = {}; indice.forEach(function (m) { tem[m.id] = 1; });
+      var faltam = chaves.filter(function (k) { return typeof k === 'string' && k.indexOf('r:') === 0 && !tem[k.slice(2)]; });
+      if (!faltam.length) return;
+      return Promise.all(faltam.map(function (k) { return dbGet(k); })).then(function (recs) {
+        recs = recs.filter(function (r) { return r && r.id; });
+        if (!recs.length) return;
+        return comIndice(function (ind) {
+          var ids = {}; ind.forEach(function (m) { ids[m.id] = 1; });
+          recs.forEach(function (r) { if (!ids[r.id]) ind.push(metaDe(r)); });
+          ind.sort(function (a, b) { return (b.salvoEm || 0) - (a.salvoEm || 0); });
+          return ind;
+        }).then(function () {
+          atualizarBotoes();
+          aviso(recs.length + (recs.length === 1 ? ' relatório salvo voltou' : ' relatórios salvos voltaram') + ' para a lista de envio.', 6000);
+        });
+      });
+    });
+  }
+  var tSalvar = null, rascunhoFalhou = false, edicoes = 0, gravandoRascunho = 0;
   var MSG_SEM_ESPACO = 'Não foi possível gravar neste aparelho (armazenamento cheio?). Libere espaço ou envie e exclua relatórios antigos.';
   function persistirRascunho() {
+    clearTimeout(tSalvar); tSalvar = null; gravandoRascunho++;
     return dbSet('rascunho', estado).then(function (okk) {
+      gravandoRascunho--;
       $('saved').textContent = okk ? 'Rascunho salvo automaticamente neste aparelho.' : 'Atenção: o rascunho NÃO foi guardado neste aparelho.';
       if (!okk && !rascunhoFalhou) aviso(MSG_SEM_ESPACO, 8000);   // avisa uma vez por falha seguida
       rascunhoFalhou = !okk;
@@ -964,6 +1013,8 @@ button { font: inherit; cursor: pointer; }
     $(id).addEventListener('input', function () { daTela(); limparErro(id); agendarSalvar(); });
     $(id).addEventListener('change', function () { daTela(); limparErro(id); agendarSalvar(); });
   });
+  // Data escolhida pela pessoa: o rascunho guarda essa data mesmo se o app for reaberto em outro dia.
+  ['input', 'change'].forEach(function (ev) { $('f-data').addEventListener(ev, function () { estado.dataManual = true; }); });
   document.querySelectorAll('input[name=tipoalt]').forEach(function (r) {
     r.addEventListener('change', function () { daTela(); limparErro('tipoalt'); agendarSalvar(); });
   });
@@ -1193,7 +1244,7 @@ button { font: inherit; cursor: pointer; }
   $('btn-gps').addEventListener('click', function () {
     if (watchId != null) { pararGPS(); aviso('Posição fixada.'); return; }
     if (!('geolocation' in navigator)) { aviso('Este aparelho não oferece localização. Digite as coordenadas.'); return; }
-    var melhor = null;
+    var melhor = null, inicioGps = Date.now();
     $('btn-gps').textContent = 'Capturando… toque para fixar';
     $('gps-out').textContent = 'Buscando satélites…';
     watchId = navigator.geolocation.watchPosition(function (pos) {
@@ -1215,8 +1266,18 @@ button { font: inherit; cursor: pointer; }
       $('gps-out').textContent = t; aviso(t, 6000);
       if (e.code === 1) atualizarPerm(true);   // permissão retirada: confere de novo e mostra o cartão de permissões
     }, { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 });
-    gpsTimer = setTimeout(function () {
-      if (watchId != null) { pararGPS(); if (melhor) aviso('Posição fixada, precisão ±' + fmt(melhor.coords.accuracy, 1) + ' m.'); }
+    // Com posição: fixa a melhor em 12 s. Sem nenhuma posição: espera até 35 s (o primeiro sinal pode demorar) e,
+    // se nada chegar, para, avisa e deixa o botão pronto para tentar de novo.
+    gpsTimer = setTimeout(function fixar() {
+      if (watchId == null) return;
+      if (melhor) { pararGPS(); aviso('Posição fixada, precisão ±' + fmt(melhor.coords.accuracy, 1) + ' m.'); return; }
+      if (Date.now() - inicioGps < 35000) {
+        $('gps-out').textContent = 'Buscando satélites… o primeiro sinal pode levar até meio minuto.';
+        gpsTimer = setTimeout(fixar, 3000); return;
+      }
+      pararGPS();
+      var t = 'Nenhum sinal de GPS recebido. Vá para um local aberto e toque em Capturar posição do GPS de novo, ou digite as coordenadas.';
+      $('gps-out').textContent = t; aviso(t, 7000);
     }, 12000);
   });
 
@@ -1238,16 +1299,30 @@ button { font: inherit; cursor: pointer; }
       return { src: cv.toDataURL('image/jpeg', FOTO_QUALIDADE), w: cw, h: ch };
     });
   }
+  // Acima de 20 fotos o PDF fica pesado para o celular gerar e enviar; acima de 40 não entra.
+  var FOTOS_AVISO = 20, FOTOS_MAX = 40, fotosEmProcesso = 0;
   function adicionarFotos(lista) {
     var arqs = Array.prototype.slice.call(lista || []);
     if (!arqs.length) return;
-    aviso('Processando ' + arqs.length + (arqs.length > 1 ? ' fotos…' : ' foto…'), 2500);
+    var cabem = FOTOS_MAX - estado.fotos.length - fotosEmProcesso;
+    if (cabem <= 0) { aviso('Limite de ' + FOTOS_MAX + ' fotos por relatório atingido. Remova alguma foto ou registre o restante em outro relatório.', 7000); return; }
+    if (arqs.length > cabem) {
+      aviso('Só cabem mais ' + cabem + (cabem === 1 ? ' foto' : ' fotos') + ' neste relatório (limite de ' + FOTOS_MAX + '). As demais não foram incluídas.', 7000);
+      arqs = arqs.slice(0, cabem);
+    } else aviso('Processando ' + arqs.length + (arqs.length > 1 ? ' fotos…' : ' foto…'), 2500);
+    fotosEmProcesso += arqs.length;
     arqs.reduce(function (p, f) {
       return p.then(function () {
         return comprimir(f).then(function (ft) { estado.fotos.push(ft); desenharFotos(); })
-          .catch(function () { aviso('Não foi possível ler uma das imagens.'); });
+          .catch(function () { aviso('Não foi possível ler uma das imagens.'); })
+          .then(function () { fotosEmProcesso--; });
       });
-    }, Promise.resolve()).then(function () { limparErro('fotos'); agendarSalvar(); });
+    }, Promise.resolve()).then(function () {
+      limparErro('fotos'); agendarSalvar();
+      if (estado.fotos.length > FOTOS_AVISO) {
+        aviso(estado.fotos.length + ' fotos neste relatório. Acima de ' + FOTOS_AVISO + ' o PDF fica pesado e pode demorar ou falhar no envio pelo celular. Se possível, divida em mais de um relatório (máximo ' + FOTOS_MAX + ').', 9000);
+      }
+    });
   }
   function desenharFotos() {
     var box = $('photos'); box.innerHTML = '';
@@ -1264,8 +1339,8 @@ button { font: inherit; cursor: pointer; }
       var s = document.createElement('div'); s.className = 'slot need'; s.textContent = 'Foto ' + (k + 1) + ' obrigatória'; box.appendChild(s);
     }
     var n = estado.fotos.length, c = $('count');
-    c.textContent = n + (n === 1 ? ' foto' : ' fotos') + ' · mínimo ' + MIN_FOTOS;
-    c.className = 'count ' + (n >= MIN_FOTOS ? 'ok' : 'no');
+    c.textContent = n + (n === 1 ? ' foto' : ' fotos') + ' · mínimo ' + MIN_FOTOS + ', máximo ' + FOTOS_MAX;
+    c.className = 'count ' + (n >= MIN_FOTOS && n <= FOTOS_MAX ? 'ok' : 'no');
   }
   $('btn-cam').addEventListener('click', function () { $('in-cam').click(); });
   $('btn-gal').addEventListener('click', function () { $('in-gal').click(); });
@@ -1302,6 +1377,7 @@ button { font: inherit; cursor: pointer; }
       if (String(r.diamTubo || '').trim() && isNaN(num(r.diamTubo))) f.push(['f-diam', 'Diâmetro inválido.']);
     }
     if (r.fotos.length < MIN_FOTOS) f.push(['fotos', 'Anexe pelo menos ' + MIN_FOTOS + ' fotos.']);
+    else if (r.fotos.length > FOTOS_MAX) f.push(['fotos', 'Máximo de ' + FOTOS_MAX + ' fotos por relatório. Remova ' + (r.fotos.length - FOTOS_MAX) + ' para salvar.']);
     return f;
   }
   function validar() {
@@ -1331,18 +1407,24 @@ button { font: inherit; cursor: pointer; }
     if (usados) { while (usados[nome]) { n++; nome = base + '_' + n + '.pdf'; } usados[nome] = 1; }
     return nome;
   }
-  var LOGO = null;
-  (function () {
+  // Logo do cabeçalho do PDF. Se não carregar, tenta mais uma vez; falhando de novo, o PDF sai com o nome da
+  // empresa em texto (montarPDF) e o envio ao Drive não fica parado esperando o logo.
+  var LOGO = null, logoFalhou = false;
+  (function carregarLogo(tentativa) {
     var im = new Image();
     im.onload = function () {
       try {
         var cv = document.createElement('canvas'); cv.width = im.naturalWidth; cv.height = im.naturalHeight;
         cv.getContext('2d').drawImage(im, 0, 0);
         LOGO = { src: cv.toDataURL('image/png'), w: cv.width, h: cv.height };
-      } catch (e) {}
+      } catch (e) { logoFalhou = true; }
+    };
+    im.onerror = function () {
+      if (tentativa < 1) setTimeout(function () { carregarLogo(tentativa + 1); }, 3000);
+      else logoFalhou = true;
     };
     im.src = 'logo-m3e.png';
-  })();
+  })(0);
   function montarPDF(estado, docExistente) {
     var J = window.jspdf && window.jspdf.jsPDF;
     if (!J) throw new Error('Biblioteca de PDF não carregada.');
@@ -1454,6 +1536,7 @@ button { font: inherit; cursor: pointer; }
     }
 
     /* observações */
+    if (y > H - RODAPE - 14) { doc.addPage(); y = M + 4; }   // rótulo e primeira linha na mesma página, fora do rodapé
     rotulo('Observações', M, y); y += 4.5;
     var obs = estado.obs.trim() || 'Sem observações.';
     doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor.apply(doc, NAVY);
@@ -1529,6 +1612,10 @@ button { font: inherit; cursor: pointer; }
     }
   }
   var salvando = false;
+  // Há algo que recarregar a página agora perderia ou interromperia (relatório em edição, gravação, fotos)?
+  function trabalhoAberto() {
+    return salvando || fotosEmProcesso > 0 || !!tSalvar || gravandoRascunho > 0 || !!estado.sujo || (!estado.id && temDadosDoPonto(estado));
+  }
   function salvarRelatorio() {
     if (salvando) return;   // toque duplo: ignora até terminar a gravação
     if (!validar()) return;
@@ -1546,11 +1633,13 @@ button { font: inherit; cursor: pointer; }
       salvando = false;
       if (!ok) { atualizarBotoes(); aviso(MSG_SEM_ESPACO, 9000); return; }
       estado.rev = rec.rev; estado.uid = rec.uid;
-      indice = indice.filter(function (m) { return m.id !== rec.id; });
-      indice.unshift(metaDe(rec));
       estado.id = rec.id; estado.salvoEm = rec.salvoEm;
       estado.sujo = edicoes !== edicoesAntes;   // editou durante a gravação: continua com alterações a salvar
-      return dbSet('indice', indice).then(function (okI) {
+      return comIndice(function (ind) {
+        ind = ind.filter(function (m) { return m.id !== rec.id; });
+        ind.unshift(metaDe(rec));
+        return ind;
+      }).then(function (okI) {
         persistirRascunho(); atualizarBotoes();
         if (!okI) aviso('Relatório salvo, mas a lista de relatórios não foi atualizada (armazenamento cheio?). Libere espaço.', 9000);
         else aviso('Relatório salvo. Total de relatórios salvos: ' + indice.length + '.', 5000);
@@ -1673,8 +1762,9 @@ button { font: inherit; cursor: pointer; }
     if (URL_PLANILHA && anulacoes.indexOf(id) < 0) { anulacoes.push(id); dbSet('anular', anulacoes); }
     delete falhasDrive[id];   // a espera por erro do envio não vale para a anulação
     dbDel('r:' + id).then(function () {
-      indice = indice.filter(function (m) { return m.id !== id; });
-      dbSet('indice', indice); delete selEnv[id];
+      indice = indice.filter(function (m) { return m.id !== id; });   // some da tela já; a gravação relê a lista com trava
+      comIndice(function (ind) { return ind.filter(function (m) { return m.id !== id; }); });
+      delete selEnv[id];
       setTimeout(sincronizarDrive, 1500);
       if (estado.id === id) { estado.id = null; estado.salvoEm = null; estado.sujo = false; estado.rev = 0; persistirRascunho(); }
       atualizarBotoes(); renderEnvio(); aviso('Relatório excluído deste aparelho.');
@@ -1818,9 +1908,17 @@ button { font: inherit; cursor: pointer; }
     evInstalar.prompt(); evInstalar.userChoice.then(function () { evInstalar = null; $('btn-install').hidden = true; });
   });
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-    var tinhaSW = !!navigator.serviceWorker.controller, recarregou = false;
+    var tinhaSW = !!navigator.serviceWorker.controller, recarregou = false, avisouVersao = false;
+    // Versão nova assumiu: recarrega uma vez, mas só quando nenhum relatório estiver em edição, gravação ou com fotos em processamento.
+    var recarregarQuandoLivre = function () {
+      if (trabalhoAberto()) {
+        if (!avisouVersao) { avisouVersao = true; aviso('Nova versão do app pronta. Ela entra quando o relatório atual for salvo ou limpo.', 6000); }
+        setTimeout(recarregarQuandoLivre, 5000); return;
+      }
+      location.reload();
+    };
     navigator.serviceWorker.addEventListener('controllerchange', function () {
-      if (tinhaSW && !recarregou) { recarregou = true; location.reload(); }   // versão nova assumiu: recarrega uma vez
+      if (tinhaSW && !recarregou) { recarregou = true; recarregarQuandoLivre(); }
     });
     window.addEventListener('load', function () {
       navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (reg) { reg.update(); }).catch(function () {});
@@ -1845,9 +1943,11 @@ button { font: inherit; cursor: pointer; }
     if (r && typeof r === 'object') {
       estado = Object.assign(vazio(), r);
       estado.tipo = corrige(estado.tipo); estado.equip = corrige(estado.equip);
-      if (!estado.data || !estado.id) estado.data = hojeISO();   // relatório ainda não salvo: sempre a data de hoje
+      // Relatório ainda não salvo: data de hoje, a não ser que a pessoa tenha escolhido a data no campo.
+      if (!estado.data || (!estado.id && !estado.dataManual)) estado.data = hojeISO();
     }
     paraTela();
+    return recuperarIndice().catch(function () {});
   });
 
   /* ---------- Acesso (login Google e nível no módulo) ---------- */
@@ -1862,7 +1962,8 @@ button { font: inherit; cursor: pointer; }
     podeConfigurar = window.M3E.temNivel(info.perfil, 'relatorio', 'configurar');
     if (!podeConfigurar) CAMPOS.forEach(function (c) { $('add-' + c.lista).hidden = true; $('n-' + c.lista).value = ''; });
     document.querySelectorAll('#panel-ajuda .so-config').forEach(function (el) { el.hidden = !podeConfigurar; });
-    $('aj-nivel').textContent = 'Seu nível: ' + (podeConfigurar ? 'Configuração (preenche e mantém as listas)' : 'Preenchimento') + '. Toque em um assunto para abrir.';
+    var nv = window.M3E.nivel(info.perfil, 'relatorio');
+    $('aj-nivel').textContent = 'Seu nível: ' + (podeConfigurar ? 'Configuração (preenche e mantém as listas)' : nv === 'revisar' ? 'Revisão (no Relatório, igual ao Preenchimento)' : 'Preenchimento') + '. Toque em um assunto para abrir.';
     if (antes !== podeConfigurar || nomeAntes !== meuNome) { montarSelects(); if (meuNome && nomeAntes !== meuNome) { limparErro('f-nome'); agendarSalvar(); } }
   }
   // Item incluído no app vai para a fila "listas_pendentes"; o script da planilha o grava na planilha
@@ -1906,7 +2007,11 @@ button { font: inherit; cursor: pointer; }
       if (e && e.rede) throw e;
       throw erroRede(e && e.name === 'AbortError' ? 'o Google demorou demais para responder' : 'sem conexão com o Google (' + ((e && e.message) || 'falha') + ')');
     }).then(function (j) {
-      if (!j || !j.ok) throw new Error((j && j.erro) || 'resposta inválida');
+      if (!j || !j.ok) {
+        var e = new Error((j && j.erro) || 'resposta inválida');
+        if (j && typeof j.transitorio === 'boolean') e.transitorio = j.transitorio;   // o servidor diz se vale tentar de novo
+        throw e;
+      }
       return j;
     });
   }
@@ -1926,9 +2031,10 @@ button { font: inherit; cursor: pointer; }
   function doUsuarioAtual(m) { return !m.uid || !usuario || m.uid === usuario.uid; }   // aparelho compartilhado
   function pendentesDrive() { return indice.filter(function (m) { return (!m.drive || m.drive < m.salvoEm) && doUsuarioAtual(m); }); }
   function podeTentar(id) { var f = falhasDrive[id]; return !f || Date.now() >= f.prox; }
-  function marcarFalha(id, msg) {
+  // definitivo: o servidor disse que repetir não resolve (transitorio: false): espera o máximo (60 min).
+  function marcarFalha(id, msg, definitivo) {
     var f = falhasDrive[id] || { n: 0 };
-    f.n++; f.erro = String(msg).replace(/\.$/, ''); f.prox = Date.now() + Math.min(60, Math.pow(2, f.n)) * 60000;
+    f.n++; f.erro = String(msg).replace(/\.$/, ''); f.prox = Date.now() + (definitivo ? 60 : Math.min(60, Math.pow(2, f.n))) * 60000;
     falhasDrive[id] = f;
   }
   function erroGeral(e) { return !!(e && (e.rede || /login|sem acesso/i.test(e.message || ''))); }   // afeta todos: para a fila
@@ -1938,7 +2044,7 @@ button { font: inherit; cursor: pointer; }
     if (!navigator.onLine) return 'Sem internet: o envio ao Drive fica para quando a conexão voltar.';
     if (!usuario || !(window.M3E.auth && window.M3E.auth.currentUser)) return 'Login ainda não confirmado. Feche e abra o app com internet.';
     if (!window.jspdf) return 'Biblioteca de PDF não carregada. Abra o app com internet uma vez.';
-    if (!LOGO) return 'Logo do relatório ainda não carregado. Tente de novo em instantes.';
+    if (!LOGO && !logoFalhou) return 'Logo do relatório ainda não carregado. Tente de novo em instantes.';
     return '';
   }
   function sincronizarDrive(manual) {
@@ -1958,7 +2064,7 @@ button { font: inherit; cursor: pointer; }
     statusDrive('Atualizando o Drive…');
     function falhou(id, e) {   // erro de um relatório só: anota, espera e segue com os outros
       if (erroGeral(e)) { erroDrive = (e && e.message) || 'falha de conexão'; fim(); return; }
-      marcarFalha(id, (e && e.message) || 'erro');
+      marcarFalha(id, (e && e.message) || 'erro', !!(e && e.transitorio === false));
       setTimeout(proximo, 300);
     }
     function proximo() {
@@ -1969,7 +2075,9 @@ button { font: inherit; cursor: pointer; }
           anulacoes = anulacoes.filter(function (x) { return x !== idA; }); delete falhasDrive[idA];
           return dbSet('anular', anulacoes);
         }).then(function () { setTimeout(proximo, 300); }, function (e) {
-          if (/pertence a outro/i.test((e && e.message) || '')) {   // recusa definitiva: sai da fila
+          // Recusa definitiva (servidor marca transitorio: false, ou mensagem de dono): sai da fila.
+          // Problema de login/acesso/conexão vale para todos e não descarta a anulação.
+          if ((e && e.transitorio === false && !erroGeral(e)) || /pertence a outro/i.test((e && e.message) || '')) {
             anulacoes = anulacoes.filter(function (x) { return x !== idA; }); dbSet('anular', anulacoes);
             setTimeout(proximo, 300); return;
           }
@@ -1994,10 +2102,13 @@ button { font: inherit; cursor: pointer; }
             arquivo: nomeArquivo(r), rev: r.rev || 0, pdf: b64
           });
         }).then(function () {
-          indice.forEach(function (x) { if (x.id === m.id && x.salvoEm === m.salvoEm) x.drive = Date.now(); });
+          var quando = Date.now();
           delete falhasDrive[m.id];
           enviados++;
-          return dbSet('indice', indice);
+          return comIndice(function (ind) {
+            ind.forEach(function (x) { if (x.id === m.id && x.salvoEm === m.salvoEm) x.drive = quando; });
+            return ind;
+          });
         });
       }).then(function () { setTimeout(proximo, 300); }, function (e) { falhou(m.id, e); });
     }

@@ -423,9 +423,15 @@ select { width: 100%; font: inherit; font-size: .9rem; color: var(--ink); backgr
   }
   document.querySelectorAll('.filtros button').forEach(function (b) { b.addEventListener('click', function () { filtrar(b.dataset.f); }); });
 
+  // Rascunho da edição de uma pessoa. _base guarda os valores do momento em que a edição começou:
+  // ao salvar, só vão ao banco os campos que o administrador de fato alterou (a pessoa pode ter atualizado
+  // o próprio nome e telefone nesse meio-tempo, e isso não pode ser sobrescrito).
   function rascunho(u) {
-    return editando[u.id] || { status: u.status, admin: !!u.admin, modulos: Object.assign({}, u.modulos || {}), nome: u.nome || '', telefone: u.telefone || '' };
+    if (editando[u.id]) return editando[u.id];
+    var base = { status: u.status, admin: !!u.admin, modulos: Object.assign({}, u.modulos || {}), nome: u.nome || '', telefone: u.telefone || '' };
+    return { status: base.status, admin: base.admin, modulos: Object.assign({}, base.modulos), nome: base.nome, telefone: base.telefone, _base: base };
   }
+  function chaveMods(m) { m = m || {}; return Object.keys(m).sort().map(function (k) { return k + '=' + m[k]; }).join('&'); }
   function dataBR(ts) {
     if (!ts || !ts.toDate) return '—';
     var d = ts.toDate(), p = function (n) { return String(n).padStart(2, '0'); };
@@ -489,14 +495,20 @@ select { width: 100%; font: inherit; font-size: .9rem; color: var(--ink); backgr
     if (e.target.dataset.campo === 'telefone') e.target.value = M3E.formatarTelefone(e.target.value);
   });
 
+  // Grava só o que mudou em relação à base do rascunho. Sem base (botão Liberar): só situação, admin e módulos;
+  // nome e telefone nunca são gravados sem o administrador editá-los. Resolve false se não havia o que gravar.
   function salvar(id, dados) {
-    var mud = { status: dados.status, admin: !!dados.admin, modulos: dados.modulos };
-    if (dados.nome != null) mud.nome = dados.nome;
-    if (dados.telefone != null) mud.telefone = dados.telefone;
+    var b = dados._base, mud = {};
+    if (!b || dados.status !== b.status) mud.status = dados.status;
+    if (!b || !!dados.admin !== b.admin) mud.admin = !!dados.admin;
+    if (!b || chaveMods(dados.modulos) !== chaveMods(b.modulos)) mud.modulos = dados.modulos;
+    if (b && dados.nome !== b.nome) mud.nome = dados.nome;
+    if (b && dados.telefone !== b.telefone) mud.telefone = dados.telefone;
+    if (!Object.keys(mud).length) return Promise.resolve(false);
     return M3E.db.collection('usuarios').doc(id).update(Object.assign(mud, {
       atualizadoEm: firebase.firestore.FieldValue.serverTimestamp(),
       atualizadoPor: (atual && atual.user && atual.user.email) || ''
-    })).then(function () { M3E.avisarPlanilhaUsuarios(); });
+    })).then(function () { M3E.avisarPlanilhaUsuarios(); return true; });
   }
   $('users').addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b) return;
@@ -509,15 +521,16 @@ select { width: 100%; font: inherit; font-size: .9rem; color: var(--ink); backgr
       MODS.forEach(function (m) { dados.modulos[m.id] = NIVEIS[0].id; });
     } else dados = editando[id];
     if (!dados) return;
-    if (dados.nome != null && dados.nome !== (u.nome || '') && !M3E.nomeValido(dados.nome)) { aviso('Nome completo inválido (nome e sobrenome).', 4500); return; }
-    if (dados.telefone && dados.telefone !== (u.telefone || '') && !M3E.telefoneValido(dados.telefone)) { aviso('Telefone inválido. Use DDD + número.', 4500); return; }
-    if (dados.telefone === '' && !u.telefone) delete dados.telefone;
+    var base = dados._base;
+    if (base && dados.nome !== base.nome && !M3E.nomeValido(dados.nome)) { aviso('Nome completo inválido (nome e sobrenome).', 4500); return; }
+    if (base && dados.telefone !== base.telefone && !M3E.telefoneValido(dados.telefone)) { aviso('Telefone inválido. Use DDD + número.', 4500); return; }
     if (dados.status === 'ativo' && !dados.admin && !Object.keys(dados.modulos).length) {
       aviso('Escolha ao menos um módulo para liberar o acesso.', 4500); return;
     }
     b.disabled = true;
-    salvar(id, dados).then(function () {
+    salvar(id, dados).then(function (gravou) {
       delete editando[id];
+      if (gravou === false) { renderUsuarios(); aviso('Nenhuma alteração para salvar.'); return; }
       aviso('Acesso de ' + (u.nome || u.email) + ' atualizado.');
     }, function (err) {
       b.disabled = false;
@@ -534,8 +547,13 @@ select { width: 100%; font: inherit; font-size: .9rem; color: var(--ink); backgr
   });
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     var tinhaSW = !!navigator.serviceWorker.controller, recarregou = false;
+    // Versão nova assumiu: recarrega uma vez, mas não no meio de uma edição (acessos ou "Meus dados").
+    var recarregarQuandoLivre = function () {
+      if (Object.keys(editando).length || editandoDados) { setTimeout(recarregarQuandoLivre, 5000); return; }
+      location.reload();
+    };
     navigator.serviceWorker.addEventListener('controllerchange', function () {
-      if (tinhaSW && !recarregou) { recarregou = true; location.reload(); }
+      if (tinhaSW && !recarregou) { recarregou = true; recarregarQuandoLivre(); }
     });
     window.addEventListener('load', function () {
       navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (reg) { reg.update(); }).catch(function () {});

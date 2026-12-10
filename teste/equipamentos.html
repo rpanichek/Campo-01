@@ -419,7 +419,53 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
   var usuario = null, perfil = null, podeConfigurar = false, podeTerceiros = false, aba = 'minhas';
   function meuUid() { return (usuario && usuario.uid) || ''; }
   function meuNome() { return String((perfil && perfil.nome) || (usuario && usuario.displayName) || '').replace(/\s+/g, ' ').trim(); }
-  function salvarFila() { return dbSet('fila', fila); }
+  // Fila guardada no aparelho. Cada gravação junta a fila desta aba com a gravada (outra aba pode ter incluído ou
+  // concluído registros) e as gravações saem uma por vez. removidos: concluídos/excluídos nesta aba; naoGravados: incluídos
+  // nesta aba e ainda não gravados. Registro que sumiu do aparelho e não é novo desta aba foi concluído em outra aba.
+  var removidos = {}, naoGravados = {}, gravandoFila = Promise.resolve(true);
+  function mesclarFila(base) {
+    if (!Array.isArray(base)) return fila.slice();
+    var noBanco = {}, naMemoria = {}, out = [];
+    base.forEach(function (o) { noBanco[o.opId] = o; });
+    fila.forEach(function (o) {
+      naMemoria[o.opId] = 1;
+      var b = noBanco[o.opId];
+      if (!b && !naoGravados[o.opId]) return;
+      out.push(b && (b.mod || 0) > (o.mod || 0) ? b : o);   // fica a versão alterada por último
+    });
+    base.forEach(function (o) { if (!naMemoria[o.opId] && !removidos[o.opId]) out.push(o); });
+    return out.sort(function (a, b) { return (a.criadoEm || 0) - (b.criadoEm || 0); });
+  }
+  function salvarFila(op) {
+    if (op && op.opId) op.mod = Date.now();
+    gravandoFila = gravandoFila.then(function () {
+      return dbGet('fila').then(function (base) {
+        var lista = mesclarFila(base);
+        return dbSet('fila', lista).then(function (ok) { if (ok) lista.forEach(function (o) { delete naoGravados[o.opId]; }); return ok; });
+      });
+    }).then(null, function () { return false; });
+    return gravandoFila;
+  }
+  function posNaFila(op) { return fila.findIndex(function (o) { return o.opId === op.opId; }); }
+  function tirarDaFila(op) { removidos[op.opId] = 1; delete naoGravados[op.opId]; var k = posNaFila(op); if (k >= 0) fila.splice(k, 1); return k; }
+  // Registros feitos por outra pessoa neste aparelho ficam guardados, sem aparecer nem ser enviados com o login atual.
+  function opMinha(o) { return !o.uid || o.uid === meuUid(); }
+  function retDoSnap(id) { return snap.retiradas.filter(function (x) { return x.id === id; })[0]; }
+  function chaveArquivo(tipo, n) { return tipo === 'ret' ? 'ret' : 'dev' + n; }
+  // Inclui um registro na fila (com o blob de vídeo/fotos, se houver). Resolve false se o aparelho não conseguiu gravar: nada fica pela metade.
+  function enfileirar(op, b) {
+    op.uid = meuUid();
+    return (b ? dbSet('b:' + op.opId, b) : Promise.resolve(true)).then(function (ok) {
+      if (!ok) return false;
+      fila.push(op); naoGravados[op.opId] = 1;
+      return salvarFila(op).then(function (ok2) {
+        if (ok2) return true;
+        var k = fila.indexOf(op); if (k >= 0) fila.splice(k, 1);
+        delete naoGravados[op.opId];
+        return (b ? dbDel('b:' + op.opId) : Promise.resolve()).then(function () { return false; });
+      });
+    });
+  }
   function catalogo() { var m = {}; snap.listas.equipamentos.forEach(function (e) { m[e.c] = e; }); return m; }
   function meuEmail() { return (usuario && usuario.email) || ''; }
 
@@ -428,6 +474,7 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
     var mapa = {}, ordem = [], cat = catalogo();
     snap.retiradas.forEach(function (r) { mapa[r.id] = JSON.parse(JSON.stringify(r)); ordem.push(r.id); });
     fila.forEach(function (op) {
+      if (!opMinha(op)) return;   // registro de outra pessoa que usou este aparelho
       var r = mapa[op.id];
       if (op.tipo === 'ret' && !r) {
         r = mapa[op.id] = {
@@ -516,12 +563,13 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
 
   /* ---------- Aprovações (aceite da retirada e confirmação do recebimento) ---------- */
   var recusando = '';   // chave do item com o campo de motivo aberto
+  var aprovando = {}, respondidas = {};   // respostas em andamento e já enviadas nesta sessão (evita resposta e termo em dobro)
   function nomesItens(r, cods) { var m = {}; r.itens.forEach(function (i) { m[i.c] = i.d; }); return cods.map(function (c) { return c + (m[c] ? ' - ' + m[c] : ''); }).join(', '); }
   function pendenciasMinhas() {
     var out = [], eu = meuUid(); if (!eu) return out;
     snap.retiradas.forEach(function (r) {
-      if (r.aceite && r.aceite.status === 'pendente' && r.colabUid === eu) out.push({ k: 'ret:' + r.id, tipo: 'ret', r: r });
-      (r.devolucoes || []).forEach(function (d) { if (d.aprov && d.aprov.status === 'pendente' && d.recebUid === eu) out.push({ k: 'dev:' + r.id + ':' + d.n, tipo: 'dev', r: r, d: d }); });
+      if (r.aceite && r.aceite.status === 'pendente' && r.colabUid === eu && !respondidas['ret:' + r.id]) out.push({ k: 'ret:' + r.id, tipo: 'ret', r: r });
+      (r.devolucoes || []).forEach(function (d) { if (d.aprov && d.aprov.status === 'pendente' && d.recebUid === eu && !respondidas['dev:' + r.id + ':' + d.n]) out.push({ k: 'dev:' + r.id + ':' + d.n, tipo: 'dev', r: r, d: d }); });
     });
     return out;
   }
@@ -541,7 +589,7 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
       else corpo = '<h3>Confirmar recebimento · ' + esc(r.id) + '</h3><p><b>' + esc(p.d.porNome || p.d.por || r.colaborador) + '</b> registrou em ' + dataHora(p.d.em) + ' a devolução ' + p.d.n + ' de ' + esc(r.colaborador) + ' entregue a você:</p><p>' +
         p.d.itens.map(function (i) { return esc(nomesItens(r, [i.c])) + (i.est === 'avaria' ? ' <b style="color:#B3261E">(avaria: ' + esc(i.nota) + ')</b>' : ''); }).join('<br>') + '</p>';
       return '<div class="ap" data-k="' + esc(p.k) + '">' + corpo +
-        (aberto ? '<input type="text" maxlength="300" data-motivo placeholder="Motivo da recusa (obrigatório)"><div class="row2"><button class="btn sm danger" type="button" data-resp="nao">Enviar recusa</button><button class="btn sm" type="button" data-resp="cancelar">Cancelar</button></div>'
+        (aprovando[p.k] ? '<p class="hint">Enviando a resposta…</p>' : aberto ? '<input type="text" maxlength="300" data-motivo placeholder="Motivo da recusa (obrigatório)"><div class="row2"><button class="btn sm danger" type="button" data-resp="nao">Enviar recusa</button><button class="btn sm" type="button" data-resp="cancelar">Cancelar</button></div>'
           : '<div class="row2"><button class="btn sm primary" type="button" data-resp="sim">' + (p.tipo === 'ret' ? 'Aceitar retirada' : 'Confirmar recebimento') + '</button><button class="btn sm" type="button" data-resp="abrir">' + (p.tipo === 'ret' ? 'Recusar' : 'Não recebi') + '</button></div>') + '</div>';
     }).join('') + recusas().map(function (x) {
       return '<div class="ap rec"><h3>Recusa para verificar · ' + esc(x.r.id) + '</h3><p>' + esc(x.txt) + '</p><div class="row2"><button class="btn sm" type="button" data-ver="' + esc(x.r.id) + '">Abrir retirada</button></div></div>';
@@ -552,21 +600,24 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
     var v = e.target.closest('[data-ver]'); if (v) { abrirDetalhe(v.dataset.ver); return; }
     var b = e.target.closest('[data-resp]'); if (!b) return;
     var box = b.closest('.ap'), k = box.dataset.k, acao = b.dataset.resp;
+    if (aprovando[k]) return;
     if (acao === 'abrir') { recusando = k; renderAprov(); var inp = $('aprov').querySelector('[data-motivo]'); if (inp) inp.focus(); return; }
     if (acao === 'cancelar') { recusando = ''; renderAprov(); return; }
     var motivo = acao === 'nao' ? limpa((box.querySelector('[data-motivo]') || {}).value) : '';
     if (acao === 'nao' && !motivo) { aviso('Escreva o motivo da recusa.'); return; }
     if (!navigator.onLine) { aviso('Sem internet. A resposta precisa ser enviada com conexão.'); return; }
-    var pz = k.split(':');
-    box.querySelectorAll('button').forEach(function (x) { x.disabled = true; });
+    var pz = k.split(':'), chave = chaveArquivo(pz[0], pz[2]);
+    aprovando[k] = 1; renderAprov();
     chamar({ acao: 'eq_aceite', id: pz[1], tipo: pz[0], n: pz[2] ? Number(pz[2]) : 0, aceitar: acao === 'sim', motivo: motivo }).then(function (j) {
-      recusando = ''; guardarRet(j.ret); dbSet('snap', snap);
-      fila.push({ opId: novoOp(), tipo: 'pdf', id: pz[1], chave: pz[0] === 'ret' ? 'ret' : 'dev' + pz[2], por: meuEmail(), criadoEm: Date.now() });
-      salvarFila().then(function () { setTimeout(sincronizar, 400); });
+      delete aprovando[k]; respondidas[k] = 1;
+      recusando = ''; guardarRet(j.ret);
+      // Refaz o termo com o registro da aprovação: um pedido por retirada/devolução.
+      var jaTem = fila.some(function (o) { return o.tipo === 'pdf' && o.id === pz[1] && o.chave === chave; });
+      if (!jaTem) enfileirar({ opId: novoOp(), tipo: 'pdf', id: pz[1], chave: chave, por: meuEmail(), criadoEm: Date.now() }, null).then(function (ok) { if (ok) setTimeout(sincronizar, 400); });
       render();
       if (pilha.indexOf('panel-det') >= 0) desenharDetalhe();
       aviso(acao === 'sim' ? (pz[0] === 'ret' ? 'Retirada aceita.' : 'Recebimento confirmado.') : 'Recusa registrada. O administrador vai verificar.', 4500);
-    }, function (e2) { aviso('Não foi possível enviar: ' + ((e2 && e2.message) || 'erro'), 6000); renderAprov(); });
+    }, function (e2) { delete aprovando[k]; aviso('Não foi possível enviar: ' + ((e2 && e2.message) || 'erro'), 6000); renderAprov(); });
   });
   $('lista').addEventListener('click', function (e) { var b = e.target.closest('.ret'); if (b) abrirDetalhe(b.dataset.id); });
 
@@ -666,7 +717,7 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
   }
 
   /* ---------- Vídeo (gravação no app ou galeria) ---------- */
-  var vid = { stream: null, rec: null, partes: [], t0: 0, timer: null, quadros: [], blob: null, mime: '', dur: 0, alvo: null };
+  var vid = { stream: null, rec: null, partes: [], t0: 0, timer: null, quadros: [], blob: null, mime: '', dur: 0, alvo: null, url: '' };
   function tipoGravacao() {
     var op = ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
     for (var i = 0; i < op.length; i++) { try { if (window.MediaRecorder && MediaRecorder.isTypeSupported(op[i])) return op[i]; } catch (e) {} }
@@ -687,6 +738,7 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
     if (vid.stream) vid.stream.getTracks().forEach(function (t) { t.stop(); });
     vid.stream = null; vid.rec = null;
     var c = $('cam'); c.pause(); c.srcObject = null; c.removeAttribute('src'); c.controls = false; c.muted = true;
+    if (vid.url) { URL.revokeObjectURL(vid.url); vid.url = ''; }
   }
   aoFechar['panel-video'] = pararCamera;
   function botoesVideo(fase) {
@@ -722,7 +774,7 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
       vid.dur = (Date.now() - vid.t0) / 1000;
       vid.blob = new Blob(vid.partes, { type: (vid.mime || 'video/webm').split(';')[0] });
       if (vid.stream) vid.stream.getTracks().forEach(function (t) { t.stop(); }); vid.stream = null;
-      var c = $('cam'); c.srcObject = null; c.src = URL.createObjectURL(vid.blob); c.muted = false; c.controls = true;
+      var c = $('cam'); c.srcObject = null; if (vid.url) URL.revokeObjectURL(vid.url); vid.url = URL.createObjectURL(vid.blob); c.src = vid.url; c.muted = false; c.controls = true;
       $('rec').textContent = mmss(vid.dur) + ' · ' + mb(vid.blob.size);
       $('vid-msg').textContent = vid.blob.size > VIDEO_MAX_MB * 1048576 ? 'Vídeo acima de ' + VIDEO_MAX_MB + ' MB: grave de novo, mais curto.' : 'Confira o vídeo e toque em Usar este vídeo.';
       $('vid-usar').disabled = vid.blob.size > VIDEO_MAX_MB * 1048576;
@@ -742,7 +794,7 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
   $('vid-refazer').addEventListener('click', function () { var a = vid.alvo; pararCamera(); fecharSheet(); setTimeout(function () { abrirGravador(a); }, 250); });
   $('vid-usar').addEventListener('click', function () {
     var v = { blob: vid.blob, mime: vid.blob.type || 'video/webm', dur: vid.dur, quadros: escolher4(vid.quadros), tam: vid.blob.size };
-    var a = vid.alvo; fecharSheet(); definirVideo(a, v);
+    vid.blob = null; vid.partes = []; var a = vid.alvo; fecharSheet(); definirVideo(a, v);
   });
   // Vídeo da galeria: confere o tamanho e tira 4 quadros para o PDF.
   var alvoGaleria = null;
@@ -768,9 +820,11 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
       v.onerror = function () { terminar(0); };
     });
   }
+  var urlsVideo = {};   // um endereço de vídeo por caixa, liberado ao trocar (não prende blobs de até 24 MB)
   function desenharVideo(caixa, v) {
+    if (urlsVideo[caixa]) { URL.revokeObjectURL(urlsVideo[caixa]); urlsVideo[caixa] = ''; }
     if (!v) { $(caixa).innerHTML = ''; return; }
-    $(caixa).innerHTML = '<div class="video-box"><video controls playsinline preload="metadata" src="' + URL.createObjectURL(v.blob) + '"></video><span class="info">' + (v.dur ? mmss(v.dur) + ' · ' : '') + mb(v.tam) + '</span></div>' +
+    $(caixa).innerHTML = '<div class="video-box"><video controls playsinline preload="metadata" src="' + (urlsVideo[caixa] = URL.createObjectURL(v.blob)) + '"></video><span class="info">' + (v.dur ? mmss(v.dur) + ' · ' : '') + mb(v.tam) + '</span></div>' +
       (v.quadros.length ? '<div class="frames">' + v.quadros.map(function (q) { return '<img src="' + q.src + '" alt="">'; }).join('') + '</div>' : '');
   }
   function definirVideo(alvo, v) {
@@ -845,7 +899,9 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
   $('r-gravar').addEventListener('click', function () { abrirGravador('ret'); });
   $('r-galeria').addEventListener('click', function () { abrirGaleria('ret'); });
   $('r-aceite').addEventListener('change', function () { erroCampo('r-aceite', ''); });
+  var salvando = false;   // evita registro em dobro com dois toques em Confirmar
   $('r-confirmar').addEventListener('click', function () {
+    if (salvando) return;
     limparErros('panel-ret');
     var oc = ocupados(), ruim = false, primeiro = null;
     function falta(id, t) { erroCampo(id, t); ruim = true; primeiro = primeiro || id; }
@@ -867,13 +923,13 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
       temVideo: true
     };
     var b = { video: nova.video.blob, mime: nova.video.mime, dur: nova.video.dur, quadros: nova.video.quadros };
-    dbSet('b:' + op.opId, b).then(function (ok) {
+    salvando = true; $('r-confirmar').disabled = true;
+    enfileirar(op, b).then(function (ok) {
+      salvando = false; $('r-confirmar').disabled = false;
       if (!ok) { aviso('Não foi possível gravar no aparelho (armazenamento cheio?). Libere espaço e tente de novo.', 7000); return; }
-      fila.push(op); return salvarFila().then(function () {
-        fecharTudo(); aba = 'minhas'; render();
-        aviso('Retirada ' + op.id + ' registrada' + (navigator.onLine ? '. Enviando…' : '. Será enviada quando houver internet.'), 5000);
-        setTimeout(sincronizar, 600);
-      });
+      fecharTudo(); aba = 'minhas'; render();
+      aviso('Retirada ' + op.id + ' registrada' + (navigator.onLine ? '. Enviando…' : '. Será enviada quando houver internet.'), 5000);
+      setTimeout(sincronizar, 600);
     });
   });
 
@@ -931,14 +987,15 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
     var b = e.target.closest('[data-acao]'); if (!b) return;
     var r = achar(detId); if (!r) return;
     var op = fila.filter(function (o) { return o.opId === r.opErro; })[0]; if (!op) return;
-    if (b.dataset.acao === 'tentar') { op.erro = ''; salvarFila().then(function () { render(); desenharDetalhe(); sincronizar(true); }); }
+    if (b.dataset.acao === 'tentar') { op.erro = ''; salvarFila(op).then(function () { render(); desenharDetalhe(); sincronizar(true); }); }
     if (b.dataset.acao === 'tirar') {
       op.d.itens = op.d.itens.filter(function (c) { return op.indisp.indexOf(c) < 0; }); op.erro = ''; op.indisp = [];
-      salvarFila().then(function () { render(); desenharDetalhe(); sincronizar(true); });
+      salvarFila(op).then(function () { render(); desenharDetalhe(); sincronizar(true); });
     }
     if (b.dataset.acao === 'excluir') {
       if (b.dataset.armado !== '1') { b.dataset.armado = '1'; b.textContent = 'Toque para confirmar'; setTimeout(function () { b.dataset.armado = ''; b.textContent = 'Excluir registro'; }, 4000); return; }
       var tira = fila.filter(function (o) { return o.opId === op.opId || (op.tipo === 'ret' && o.id === op.id); });
+      tira.forEach(function (o) { removidos[o.opId] = 1; delete naoGravados[o.opId]; });
       fila = fila.filter(function (o) { return tira.indexOf(o) < 0; });
       Promise.all(tira.map(function (o) { return dbDel('b:' + o.opId); })).then(salvarFila).then(function () {
         render(); if (achar(detId)) desenharDetalhe(); else fecharSheet(); aviso('Registro excluído do aparelho.');
@@ -949,8 +1006,10 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
     var r = achar(detId); if (!r) return;
     var atual = r.projetos.length ? r.projetos[r.projetos.length - 1].p : '';
     abrirLista({ titulo: 'Novo projeto de uso', itens: itensDeTexto(snap.listas.projetos.filter(function (p) { return p !== atual; })), onOk: function (v) {
-      fila.push({ opId: novoOp(), tipo: 'proj', id: r.id, por: meuEmail(), criadoEm: Date.now(), d: { projeto: v, em: Date.now() } });
-      salvarFila().then(function () { render(); desenharDetalhe(); aviso('Projeto "' + v + '" incluído.'); setTimeout(sincronizar, 500); });
+      enfileirar({ opId: novoOp(), tipo: 'proj', id: r.id, por: meuEmail(), criadoEm: Date.now(), d: { projeto: v, em: Date.now() } }, null).then(function (ok) {
+        if (!ok) { aviso('Não foi possível gravar no aparelho (armazenamento cheio?).', 7000); return; }
+        render(); desenharDetalhe(); aviso('Projeto "' + v + '" incluído.'); setTimeout(sincronizar, 500);
+      });
     } });
   });
   $('d-devolver').addEventListener('click', function () { abrirDevolucao(detId); });
@@ -1012,9 +1071,13 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
   $('v-gravar').addEventListener('click', function () { abrirGravador('dev'); });
   $('v-galeria').addEventListener('click', function () { abrirGaleria('dev'); });
   $('v-confirmar').addEventListener('click', function () {
+    if (salvando) return;
     limparErros('panel-dev');
     var r = achar(dev.id), ruim = false;
-    var itens = r.pendentes.filter(function (c) { return dev.est[c] !== 'fica'; }).map(function (c) { return { c: c, est: dev.est[c], nota: limpa(dev.nota[c]) }; });
+    if (!r) { aviso('Retirada não encontrada. Toque em Atualizar e abra de novo.'); return; }
+    // Só os itens mostrados e conferidos na tela (dev.est) que ainda estão pendentes: item que voltou aos pendentes
+    // por uma atualização no meio do preenchimento não entra na devolução sem ser visto.
+    var itens = Object.keys(dev.est).filter(function (c) { return r.pendentes.indexOf(c) >= 0 && dev.est[c] !== 'fica'; }).map(function (c) { return { c: c, est: dev.est[c], nota: limpa(dev.nota[c]) }; });
     if (!itens.length) { erroCampo('v-itens', 'Marque ao menos um equipamento como Devolvido ou Avaria.'); ruim = true; }
     var semNota = itens.filter(function (i) { return i.est === 'avaria' && !i.nota; });
     if (semNota.length) { erroCampo('v-itens', 'Descreva a avaria de ' + semNota.map(function (i) { return i.c; }).join(', ') + '.'); ruim = true; }
@@ -1028,13 +1091,13 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
       temVideo: !!dev.video
     };
     var b = { video: dev.video ? dev.video.blob : null, mime: dev.video ? dev.video.mime : '', dur: dev.video ? dev.video.dur : 0, quadros: dev.video ? dev.video.quadros : [], fotos: dev.fotos };
-    dbSet('b:' + op.opId, b).then(function (ok) {
-      if (!ok) { aviso('Não foi possível gravar no aparelho (armazenamento cheio?).', 7000); return; }
-      fila.push(op); return salvarFila().then(function () {
-        fecharTudo(); render();
-        aviso('Devolução registrada' + (navigator.onLine ? '. Enviando…' : '. Será enviada quando houver internet.'), 5000);
-        setTimeout(sincronizar, 600);
-      });
+    salvando = true; $('v-confirmar').disabled = true;
+    enfileirar(op, b).then(function (ok) {
+      salvando = false; $('v-confirmar').disabled = false;
+      if (!ok) { aviso('Não foi possível gravar no aparelho (armazenamento cheio?). Libere espaço e tente de novo.', 7000); return; }
+      fecharTudo(); render();
+      aviso('Devolução registrada' + (navigator.onLine ? '. Enviando…' : '. Será enviada quando houver internet.'), 5000);
+      setTimeout(sincronizar, 600);
     });
   });
 
@@ -1095,7 +1158,7 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
       fotos.forEach(function (f, i) {
         if (i % 2 === 0) { doc.addPage(); P.y = topo; P.rotulo(rot + ' (' + fotos.length + ')', M, P.y); P.y += 4.5; }
         var yy = P.y + (i % 2) * (bh + 6); doc.setFillColor.apply(doc, PAINEL); doc.rect(M, yy, P.CW, bh, 'F');
-        var e = Math.min(P.CW / f.w, bh / f.h), iw = f.w * e, ih = f.h * e; doc.addImage(f.src, 'JPEG', M + (P.CW - iw) / 2, yy + (bh - ih) / 2, iw, ih);
+        var e = Math.min(P.CW / f.w, bh / f.h), iw = f.w * e, ih = f.h * e; try { doc.addImage(f.src, 'JPEG', M + (P.CW - iw) / 2, yy + (bh - ih) / 2, iw, ih); } catch (x) {}
       });
     };
     P.rodape = function (txt) {
@@ -1112,7 +1175,8 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
     P.espaco(30); P.y += 14; var doc = P.doc, w = (P.CW - 16) / 2;
     doc.setDrawColor.apply(doc, CINZA); doc.setLineWidth(0.3); doc.line(P.M, P.y, P.M + w, P.y); doc.line(P.M + w + 16, P.y, P.M + P.CW, P.y);
     doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor.apply(doc, CINZA);
-    doc.text(a, P.M, P.y + 4.5); doc.text(b, P.M + w + 16, P.y + 4.5); P.y += 10;
+    var la = doc.splitTextToSize(String(a || ''), w), lb = doc.splitTextToSize(String(b || ''), w);   // nomes longos quebram na própria coluna
+    doc.text(la, P.M, P.y + 4.5); doc.text(lb, P.M + w + 16, P.y + 4.5); P.y += 6.4 + Math.max(la.length, lb.length) * 3.6;
   }
   // Tabela "Registro de aprovação": quem registrou e quem aceitou/recusou, com data e hora (login no app).
   function registroAprovacao(P, linhas) {
@@ -1152,12 +1216,15 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
     P.rotulo((d.aprov && d.aprov.status === 'recusada' ? 'Equipamentos apresentados na devolução - recebimento recusado (' : 'Equipamentos devolvidos (') + d.itens.length + ')', M, P.y); P.y += 3;
     P.tabela([{ t: 'Código', w: 0.17, b: true }, { t: 'Equipamento', w: 0.38 }, { t: 'Situação', w: 0.45, cor: function (l) { return l[3] ? VERMELHO : NAVY; } }],
       d.itens.map(function (i) { return [i.c, (nome[i.c] || {}).d, i.est === 'avaria' ? 'Avaria: ' + i.nota : 'Devolvido em ordem', i.est === 'avaria']; }));
-    if (r.pendentes.length) {
-      P.rotulo('Continuam com o colaborador (' + r.pendentes.length + ')', M, P.y); P.y += 3;
-      P.tabela([{ t: 'Código', w: 0.17, b: true }, { t: 'Equipamento', w: 0.83 }], r.pendentes.map(function (c) { return [c, (nome[c] || {}).d]; }));
+    // Situação no momento da devolução (enviada pelo servidor); registros antigos usam a situação atual.
+    var pend = Array.isArray(d.pendentesApos) ? d.pendentesApos : r.pendentes;
+    var projs = typeof d.projetosAte === 'number' && d.projetosAte > 0 ? r.projetos.slice(0, d.projetosAte) : r.projetos;
+    if (pend.length) {
+      P.rotulo('Continuam com o colaborador (' + pend.length + ')', M, P.y); P.y += 3;
+      P.tabela([{ t: 'Código', w: 0.17, b: true }, { t: 'Equipamento', w: 0.83 }], pend.map(function (c) { return [c, (nome[c] || {}).d]; }));
     }
     P.rotulo('Projetos de uso', M, P.y); P.y += 3;
-    P.tabela([{ t: 'Projeto', w: 0.6 }, { t: 'Desde', w: 0.4 }], r.projetos.map(function (p) { return [p.p, dataHora(p.em)]; }));
+    P.tabela([{ t: 'Projeto', w: 0.6 }, { t: 'Desde', w: 0.4 }], projs.map(function (p) { return [p.p, dataHora(p.em)]; }));
     P.video(b && b.quadros, b && b.dur, urlVideo, 'Vídeo da devolução');
     if (d.obs) { P.rotulo('Observações', M, P.y); P.y += 4.5; P.texto(d.obs); P.y += 3; }
     if (d.aprov) registroAprovacao(P, [
@@ -1189,7 +1256,10 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
       .then(function (j) {
         if (j && j.ok) return j;
         var e = new Error((j && j.erro) || 'resposta inválida'); e.dados = j || {};
-        if (/ocupado|login|sem acesso|cadastro/i.test(e.message)) e.rede = true;   // passageiro ou de acesso: vale para a fila toda
+        // O servidor diz se o erro é passageiro (tenta de novo sozinho; vale para a fila toda) ou definitivo (marca o registro).
+        if (j && j.transitorio === true) e.rede = true;
+        else if (j && (j.transitorio === false || j.indisponiveis || j.naoEncontrada)) e.rede = false;
+        else if (/ocupado|login|sem acesso/i.test(e.message)) e.rede = true;   // servidor sem a indicação: pelo texto
         throw e;
       });
   }
@@ -1198,13 +1268,15 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
     if (!ret || !ret.id) return;
     var i = snap.retiradas.findIndex(function (r) { return r.id === ret.id; });
     if (i >= 0) snap.retiradas[i] = ret; else snap.retiradas.unshift(ret);
+    if (!snap.uid) snap.uid = meuUid();
+    dbSet('snap', snap);   // grava já: se o app fechar no meio do envio, o próximo envio encontra a retirada
   }
 
   /* ---------- Sincronização (fila → planilha e Drive) ---------- */
   var sincronizando = false, erroSinc = '', ultimaSinc = 0, envioAtual = '';
   function etapa(txt) { envioAtual = txt; statusSinc(); }
   function statusSinc() {
-    var n = fila.filter(function (o) { return !o.erro; }).length, nErr = fila.filter(function (o) { return o.erro; }).length, t;
+    var minhas = fila.filter(opMinha), n = minhas.filter(function (o) { return !o.erro; }).length, nErr = minhas.filter(function (o) { return o.erro; }).length, t;
     if (sincronizando) t = envioAtual || 'Enviando registros…';
     else if (!navigator.onLine) t = n ? n + ' registro(s) aguardando internet.' : 'Sem internet: mostrando os dados guardados' + (snap.agora ? ' de ' + dataHora(snap.agora) : '') + '.';
     else if (/ocupado/i.test(erroSinc)) t = 'O Google está gravando outro envio. Nova tentativa em instantes…';
@@ -1219,7 +1291,7 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
   function refazerTermo(op) {
     etapa('Atualizando o termo de ' + op.id + ' com a aprovação…');
     return chamar({ acao: 'eq_midia', id: op.id, chave: op.chave }).then(function (j) {
-      var r = snap.retiradas.filter(function (x) { return x.id === op.id; })[0];
+      var r = retDoSnap(op.id);
       if (!r) throw new Error('Retirada não encontrada.');
       var m = j.midia || {}, a = r.arquivos || {}, v = a[op.chave + '_video'];
       var link = v ? v.url : (j.midia && !j.midia.video ? '' : (r.pastaUrl || ''));   // vídeo ainda subindo: aponta para a pasta
@@ -1242,29 +1314,30 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
         if (op.tipo === 'ret') return chamar({ acao: 'eq_retirada', r: Object.assign({ id: op.id }, op.d) });
         if (op.tipo === 'proj') return chamar({ acao: 'eq_projeto', id: op.id, opId: op.opId, projeto: op.d.projeto, em: op.d.em });
         return chamar({ acao: 'eq_devolucao', id: op.id, opId: op.opId, itens: op.d.itens, recebido: op.d.recebido, em: op.d.em, lat: op.d.lat, lon: op.d.lon, acc: op.d.acc, obs: op.d.obs });
-      }).then(function (j) { op.registrado = true; if (j.n) op.n = j.n; guardarRet(j.ret); return salvarFila(); });
+      }).then(function (j) { op.registrado = true; if (j.n) op.n = j.n; guardarRet(j.ret); return salvarFila(op); });
     }
     if (op.tipo === 'proj') return p.then(function () { return true; });
     var chave = 'ret', b = null;
     return p.then(function () { return dbGet('b:' + op.opId); }).then(function (x) {
-      b = x || {}; chave = op.tipo === 'ret' ? 'ret' : 'dev' + op.n;
+      b = x || {}; chave = chaveArquivo(op.tipo, op.n);
+      // Vai precisar de aprovação: guarda as imagens do termo ANTES do PDF, para quem aprovar refazer o PDF com o registro
+      // (se a aprovação chegasse entre o PDF e as imagens, o termo refeito sairia sem quadros e sem fotos da avaria).
+      var r = retDoSnap(op.id);
+      if (op.midiaOk || !aprovPendente(r, chave) || !((b.quadros && b.quadros.length) || (b.fotos && b.fotos.length))) return;
+      etapa('Guardando as imagens do termo de ' + op.id + '…');
+      var json = JSON.stringify({ quadros: b.quadros || [], dur: b.dur || 0, fotos: b.fotos || [], video: !!b.video });
+      return blobBase64(new Blob([json], { type: 'application/json' })).then(function (b64) { return chamar({ acao: 'eq_arquivo', id: op.id, chave: chave, tipo: 'midia', dados: b64 }); })
+        .then(function (j) { op.midiaOk = true; guardarRet(j.ret); return salvarFila(op); });
+    }).then(function () {
       if (op.pdfOk) return;
-      // PDF primeiro: é pequeno e sobe rápido. Se o vídeo ainda não subiu, o link do PDF aponta para a pasta da retirada.
-      var r = snap.retiradas.filter(function (x) { return x.id === op.id; })[0];
+      // PDF antes do vídeo: é pequeno e sobe rápido. Se o vídeo ainda não subiu, o link do PDF aponta para a pasta da retirada.
+      var r = retDoSnap(op.id);
       if (!r) throw new Error('Retirada não encontrada no servidor.');
       var link = op.videoUrl || (b.video ? r.pastaUrl : '');
       etapa('Enviando o termo em PDF de ' + op.id + '…');
       var doc = op.tipo === 'ret' ? termoRetirada(r, b, link) : termoDevolucao(r, op.n, b, link);
       return blobBase64(doc.output('blob')).then(function (b64) { return chamar({ acao: 'eq_arquivo', id: op.id, chave: chave, tipo: 'pdf', dados: b64 }); })
-        .then(function (j) { op.pdfOk = true; guardarRet(j.ret); return salvarFila(); });
-    }).then(function () {
-      // Vai precisar de aprovação: guarda as imagens do termo para quem aprovar refazer o PDF com o registro.
-      var r = snap.retiradas.filter(function (x) { return x.id === op.id; })[0];
-      if (op.midiaOk || !aprovPendente(r, chave) || !((b.quadros && b.quadros.length) || (b.fotos && b.fotos.length))) return;
-      etapa('Guardando as imagens do termo de ' + op.id + '…');
-      var json = JSON.stringify({ quadros: b.quadros || [], dur: b.dur || 0, fotos: b.fotos || [], video: !!b.video });
-      return blobBase64(new Blob([json], { type: 'application/json' })).then(function (b64) { return chamar({ acao: 'eq_arquivo', id: op.id, chave: chave, tipo: 'midia', dados: b64 }); })
-        .then(function (j) { op.midiaOk = true; guardarRet(j.ret); return salvarFila(); });
+        .then(function (j) { op.pdfOk = true; guardarRet(j.ret); return salvarFila(op); });
     }).then(function () {
       if (!b.video || op.videoOk) return;
       return enviarVideo(op, b, chave);
@@ -1280,19 +1353,19 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
   function enviarVideo(op, b, chave) {
     var total = b.video.size, mime = String(b.mime || b.video.type || 'video/mp4').split(';')[0];
     function progresso(pos) { etapa('Enviando o vídeo de ' + op.id + ': ' + Math.floor(pos * 100 / total) + '% de ' + mb(total) + '. Mantenha o app aberto…'); }
-    function registrar(j) { op.videoOk = true; op.videoUrl = j.url; op.up = null; guardarRet(j.ret); return salvarFila(); }
+    function registrar(j) { op.videoOk = true; op.videoUrl = j.url; op.up = null; guardarRet(j.ret); return salvarFila(op); }
     function viaScript() {
       etapa('Enviando o vídeo de ' + op.id + ' (' + mb(total) + '). Mantenha o app aberto…');
       return blobBase64(b.video).then(function (b64) { return chamar({ acao: 'eq_arquivo', id: op.id, chave: chave, tipo: 'video', mime: mime, dados: b64 }); }).then(registrar);
     }
     if (!window.fetch || !window.AbortController) return viaScript();
-    var enviouAlgo = false, novas = 0;
+    var enviouAlgo = false, novas = 0, falhas = 0;
     function sessao() {
       if (op.up && op.up.url && op.up.total === total && Date.now() - op.up.em < 6 * 86400000) return Promise.resolve();
       if (++novas > 2) return Promise.reject(new Error('Não foi possível iniciar o envio do vídeo.'));
       etapa('Preparando o envio do vídeo de ' + op.id + '…');
       return chamar({ acao: 'eq_sessao', id: op.id, chave: chave, mime: mime, tamanho: total })
-        .then(function (j) { op.up = { url: j.url, total: total, em: Date.now(), pos: 0 }; return salvarFila(); });
+        .then(function (j) { op.up = { url: j.url, total: total, em: Date.now(), pos: 0 }; return salvarFila(op); });
     }
     function put(corpo, faixa, limite) {
       var ctl = new AbortController(), tm = setTimeout(function () { ctl.abort(); }, limite);
@@ -1312,11 +1385,17 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
       progresso(pos);
       var fim = Math.min(total, pos + PARTE);
       return put(b.video.slice(pos, fim), 'bytes ' + pos + '-' + (fim - 1) + '/' + total, 240000).then(function (x) {
-        enviouAlgo = true;
+        enviouAlgo = true; falhas = 0;
         if (x.fim) return x.id;
         if (x.expirada) { op.up = null; return sessao().then(function () { return laco(0); }); }
+        // 308 sem Range legível: alguns navegadores não expõem esse cabeçalho (CORS). Considera a parte aceita, como antes;
+        // no fim, a consulta ao Drive confere o arquivo e, se faltar algo, recomeça com uma sessão nova (no máximo 2 vezes).
         op.up.pos = x.pos == null ? fim : x.pos;
-        return salvarFila().then(function () { return laco(op.up.pos); });
+        return salvarFila(op).then(function () { return laco(op.up.pos); });
+      }, function (e) {
+        // Queda passageira: tenta a mesma parte até 3 vezes seguidas; só depois desiste (e talvez use o caminho antigo).
+        if (!(e && e.falhaFetch) || !navigator.onLine || ++falhas >= 3) throw e;
+        return new Promise(function (ok) { setTimeout(ok, 3000 * falhas); }).then(function () { return laco(pos); });
       });
     }
     function consulta() {   // quanto o Drive já recebeu (retomada depois de queda ou de fechar o app)
@@ -1348,7 +1427,7 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
     if (navigator.locks && navigator.locks.request) {
       navigator.locks.request('m3e-equip-sinc', { ifAvailable: true }, function (trava) {
         if (!trava) { fim(); return; }
-        return dbGet('fila').then(function (f) { if (Array.isArray(f)) fila = f; return rodarSinc(manual); });
+        return dbGet('fila').then(function (f) { if (Array.isArray(f)) fila = mesclarFila(f); return rodarSinc(manual); });   // junta com o que outra aba gravou
       }).catch(function () { fim(); });
     } else rodarSinc(manual);
   }
@@ -1358,20 +1437,32 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
     function proximo() {
       if (parar || i >= fila.length) return Promise.resolve();
       var op = fila[i];
+      if (!opMinha(op)) { i++; return proximo(); }   // feito por outra pessoa neste aparelho: fica guardado para quando ela entrar
+      if (op.tipo === 'pdf' && op.erro) { descartarPdf(op, op.erro); return salvarFila().then(proximo); }   // versões antigas deixavam o pedido preso
       if (op.erro || bloqueadas[op.id]) { bloqueadas[op.id] = 1; i++; return proximo(); }
       return passo(op).then(function () {
-        fila.splice(i, 1); enviados++; return dbDel('b:' + op.opId).then(salvarFila);
+        // tira pelo próprio registro: a fila pode ter mudado durante o envio (exclusão, outra aba)
+        var k = tirarDaFila(op); if (k >= 0) i = k;
+        enviados++; return dbDel('b:' + op.opId).then(salvarFila);
       }, function (e) {
         if (e && e.rede) { parar = true; erroSinc = e.message; return; }
+        if (op.tipo === 'pdf') { descartarPdf(op, (e && e.message) || 'erro'); return salvarFila(); }
         op.erro = (e && e.message) || 'erro'; op.indisp = (e && e.dados && e.dados.indisponiveis) || [];
-        bloqueadas[op.id] = 1; i++; return salvarFila();
+        bloqueadas[op.id] = 1;
+        var k = posNaFila(op); if (k >= 0) i = k + 1;
+        return salvarFila(op);
       }).then(proximo);
+    }
+    // Termo refeito após aprovação que não deu certo: a aprovação já está na planilha; o pedido sai da fila (não fica preso).
+    function descartarPdf(op, msg) {
+      var k = tirarDaFila(op); if (k >= 0) i = k;
+      aviso('Não foi possível atualizar o termo de ' + op.id + ' (' + msg + '). A aprovação está registrada na planilha.', 7000);
     }
     return proximo().then(function () {
       if (parar) return;
       etapa('Atualizando a lista…');
       return chamar({ acao: 'eq_estado' }).then(function (j) {
-        snap = { listas: j.listas, retiradas: j.retiradas, ocupados: j.ocupados || [], veTudo: j.veTudo !== false, agora: j.agora || Date.now(), links: j.links || null };
+        snap = { listas: j.listas, retiradas: j.retiradas, ocupados: j.ocupados || [], veTudo: j.veTudo !== false, agora: j.agora || Date.now(), links: j.links || null, uid: meuUid() };
         // registros ainda na fila que o servidor já aplicou continuam valendo o que veio agora
         return dbSet('snap', snap);
       }, function (e) { erroSinc = e.message; });
@@ -1381,14 +1472,14 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
       if (enviados) aviso(enviados === 1 ? 'Registro enviado ao Drive.' : enviados + ' registros enviados ao Drive.', 4000);
       else if (manual === true && erroSinc && !/ocupado/i.test(erroSinc)) aviso('Não foi possível atualizar: ' + erroSinc, 6000);
       // Google ocupado com outro envio: tenta de novo em 30 s, sem esperar o ciclo de 2 minutos.
-      if (erroSinc && navigator.onLine && (/ocupado/i.test(erroSinc) || fila.some(function (o) { return !o.erro; }))) { clearTimeout(tReenvio); tReenvio = setTimeout(sincronizar, 30000); }
+      if (erroSinc && navigator.onLine && (/ocupado/i.test(erroSinc) || fila.some(function (o) { return !o.erro && opMinha(o); }))) { clearTimeout(tReenvio); tReenvio = setTimeout(sincronizar, 30000); }
     });
   }
   $('btn-sinc').addEventListener('click', function () { sincronizar(true); });
   window.addEventListener('online', function () { rede(); setTimeout(sincronizar, 1500); });
   window.addEventListener('offline', function () { rede(); statusSinc(); });
   document.addEventListener('visibilitychange', function () { if (!document.hidden && Date.now() - ultimaSinc > 60000) setTimeout(sincronizar, 800); });
-  setInterval(function () { if (!document.hidden && (fila.some(function (o) { return !o.erro; }) || Date.now() - ultimaSinc > 300000)) sincronizar(); }, 120000);
+  setInterval(function () { if (!document.hidden && (fila.some(function (o) { return !o.erro && opMinha(o); }) || Date.now() - ultimaSinc > 300000)) sincronizar(); }, 120000);
 
   /* ---------- Rede, nível e início ---------- */
   function rede() { var n = $('net'), on = navigator.onLine; n.textContent = on ? 'Online' : 'Offline'; n.className = 'st' + (on ? '' : ' off'); }
@@ -1399,6 +1490,8 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
   }
   function aplicarNivel(info) {
     usuario = info.user; perfil = info.perfil;
+    // Dados guardados de outra pessoa que usou este aparelho: descarta (a fila dela fica guardada, mas não aparece nem é enviada).
+    if (snap.uid && meuUid() && snap.uid !== meuUid()) snap = { listas: { equipamentos: [], colaboradores: [], projetos: [] }, retiradas: [], agora: 0, links: null };
     podeConfigurar = window.M3E.temNivel(info.perfil, 'equipamentos', 'configurar');
     podeTerceiros = window.M3E.temNivel(info.perfil, 'equipamentos', 'revisar');
     document.querySelectorAll('#panel-ajuda .so-config').forEach(function (el) { el.hidden = !podeConfigurar; });

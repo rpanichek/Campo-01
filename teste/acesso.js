@@ -4,7 +4,7 @@
 (function () {
   'use strict';
   var M3E = window.M3E = window.M3E || {};
-  M3E.versao = '36';
+  M3E.versao = '37';
   M3E.URL_SCRIPT = 'https://script.google.com/macros/s/AKfycbyIdnwmHeHO1Qx7dNNXernbNrh_ADPKYKC_CG8d6XqedUsE0YSRJVNjPnrXrewEojPyOw/exec';
 
   var cfg = window.M3E_FIREBASE || {};
@@ -25,11 +25,12 @@
   function chave(uid) { return 'm3e-perfil:' + uid; }
   // confirmado: dados vindos do servidor (não do cache). Só assim o app exige completar o cadastro:
   // quem está sem internet com um perfil antigo guardado continua trabalhando.
+  // ts: última confirmação pelo servidor (dados vindos do cache do aparelho não renovam a validade).
   function guardarPerfil(uid, p, confirmado) {
     try {
       var ant = lerPerfil(uid) || {};
       localStorage.setItem(chave(uid), JSON.stringify({ status: p.status, admin: !!p.admin, modulos: p.modulos || {}, nome: p.nome || '', email: p.email || '', foto: p.foto || '',
-        telefone: p.telefone || '', precisaCadastro: confirmado ? !M3E.cadastroCompleto(p) : (!M3E.cadastroCompleto(p) && !!ant.precisaCadastro), ts: Date.now() }));
+        telefone: p.telefone || '', precisaCadastro: confirmado ? !M3E.cadastroCompleto(p) : (!M3E.cadastroCompleto(p) && !!ant.precisaCadastro), ts: confirmado ? Date.now() : (ant.ts || Date.now()) }));
     } catch (e) {}
   }
   // Última pessoa que entrou neste aparelho: permite abrir as páginas sem esperar o login se restaurar.
@@ -38,6 +39,13 @@
   function marcarUltimo(uid) { try { if (uid) localStorage.setItem(CHAVE_ULTIMO, uid); else localStorage.removeItem(CHAVE_ULTIMO); } catch (e) {} }
   function lerPerfil(uid) {
     try { return JSON.parse(localStorage.getItem(chave(uid)) || 'null'); } catch (e) { return null; }
+  }
+  // Perfil guardado que ainda vale sem confirmação do servidor: até 30 dias depois da última confirmação.
+  var VALIDADE_OFFLINE = 30 * 86400000;
+  var MSG_EXPIRADO = 'O acesso guardado neste aparelho expirou (mais de 30 dias sem conferir). Conecte-se à internet para confirmar seu acesso.';
+  function perfilOffline(uid) {
+    var p = lerPerfil(uid);
+    return p && p.ts && Date.now() - p.ts < VALIDADE_OFFLINE ? p : null;
   }
 
   /* ---------- Cadastro (nome completo e telefone) ---------- */
@@ -97,34 +105,56 @@
       throw e;
     });
   };
-  // Sair limpa o aparelho (pensado para celular compartilhado): relatórios, rascunho, perfil guardado e
-  // cache do banco. Se houver relatórios ainda não enviados ao Drive, pede confirmação antes.
+  // Sair limpa o aparelho (pensado para celular compartilhado): relatórios, registros de equipamentos, rascunho,
+  // perfil guardado e cache do banco. Se houver algo ainda não enviado, pede confirmação antes.
   // antes(): chamado só se a pessoa confirmar, antes do signOut (ex.: parar escutas do painel).
-  function relatoriosPendentes() {
+  var BANCOS_LOCAIS = ['m3e-relatorio', 'm3e-equip'];   // bancos dos módulos (IndexedDB, depósito 'kv')
+  // Lê um banco do módulo sem criá-lo: se ele não existe, a criação é cancelada e a contagem é 0.
+  // ler(depósito) faz os pedidos e devolve a função que calcula o total quando a leitura termina.
+  function contarNoBanco(nome, ler) {
     return new Promise(function (ok) {
       try {
-        var rq = indexedDB.open('m3e-relatorio', 1);
-        rq.onupgradeneeded = function () { rq.result.createObjectStore('kv'); };   // mesmo formato do Relatório
-        rq.onerror = function () { ok(0); };
+        var rq = indexedDB.open(nome);
+        rq.onupgradeneeded = function () { try { rq.transaction.abort(); } catch (e) {} };
+        rq.onerror = function (ev) { if (ev && ev.preventDefault) ev.preventDefault(); ok(0); };
+        rq.onblocked = function () { ok(0); };
         rq.onsuccess = function () {
           var b = rq.result;
           try {
-            var tx = b.transaction(['kv']), qi = tx.objectStore('kv').get('indice');
-            tx.oncomplete = function () {
-              var n = (qi.result || []).filter(function (m) { return !m.drive || m.drive < m.salvoEm; }).length;
-              b.close(); ok(n);
-            };
+            var tx = b.transaction(['kv']), total = ler(tx.objectStore('kv'));
+            tx.oncomplete = function () { var n = 0; try { n = total(); } catch (e) {} b.close(); ok(n); };
             tx.onerror = tx.onabort = function () { b.close(); ok(0); };
           } catch (e) { b.close(); ok(0); }
         };
       } catch (e) { ok(0); }
     });
   }
+  function relatoriosPendentes() {
+    return Promise.all([
+      contarNoBanco('m3e-relatorio', function (st) {   // relatórios ainda não enviados ao Drive
+        var qi = st.get('indice'), qk = st.getAllKeys ? st.getAllKeys() : null;
+        return function () {
+          var ind = qi.result || [], ids = {};
+          ind.forEach(function (m) { ids[m.id] = 1; });
+          var n = ind.filter(function (m) { return !m.drive || m.drive < m.salvoEm; }).length;
+          // Relatório gravado que ficou fora da lista (falha ao atualizar a lista): também conta.
+          ((qk && qk.result) || []).forEach(function (k) { if (typeof k === 'string' && k.indexOf('r:') === 0 && !ids[k.slice(2)]) n++; });
+          return n;
+        };
+      }),
+      contarNoBanco('m3e-equip', function (st) {   // fila de Equipamentos (registros ainda não enviados)
+        var qf = st.get('fila');
+        return function () { return Array.isArray(qf.result) ? qf.result.length : 0; };
+      })
+    ]).then(function (r) { return { rel: r[0], eq: r[1] }; });
+  }
   function limparAparelho() {
     var tarefas = [];
-    tarefas.push(new Promise(function (ok) {
-      try { var rq = indexedDB.deleteDatabase('m3e-relatorio'); rq.onsuccess = rq.onerror = rq.onblocked = function () { ok(); }; } catch (e) { ok(); }
-    }));
+    BANCOS_LOCAIS.forEach(function (nome) {
+      tarefas.push(new Promise(function (ok) {
+        try { var rq = indexedDB.deleteDatabase(nome); rq.onsuccess = rq.onerror = rq.onblocked = function () { ok(); }; } catch (e) { ok(); }
+      }));
+    });
     try {
       Object.keys(localStorage).forEach(function (k) { if (k.indexOf('m3e-perfil:') === 0 || k === CHAVE_ULTIMO) localStorage.removeItem(k); });
     } catch (e) {}
@@ -132,10 +162,12 @@
     return Promise.all(tarefas);
   }
   M3E.sair = function (antes) {
-    return relatoriosPendentes().then(function (n) {
-      if (n && !window.confirm('Há ' + n + (n === 1 ? ' relatório que ainda não foi enviado' : ' relatórios que ainda não foram enviados') +
-        ' ao Drive neste aparelho.\n\nAo sair, os dados do app são apagados deste aparelho e esses relatórios serão perdidos. ' +
-        'Para não perder, toque em Cancelar, abra o Relatório de Campo com internet e aguarde o envio.\n\nSair e apagar mesmo assim?')) return false;
+    return relatoriosPendentes().then(function (p) {
+      var partes = [];
+      if (p.rel) partes.push(p.rel + (p.rel === 1 ? ' relatório que ainda não foi enviado ao Drive' : ' relatórios que ainda não foram enviados ao Drive'));
+      if (p.eq) partes.push(p.eq + (p.eq === 1 ? ' registro de equipamentos que ainda não foi enviado' : ' registros de equipamentos que ainda não foram enviados'));
+      if (partes.length && !window.confirm('Há ' + partes.join(' e ') + ' neste aparelho.\n\nAo sair, os dados do app são apagados deste aparelho e esses dados serão perdidos. ' +
+        'Para não perder, toque em Cancelar, abra o módulo (Relatório de Campo ou Equipamentos) com internet e aguarde o envio.\n\nSair e apagar mesmo assim?')) return false;
       if (antes) { try { antes(); } catch (e) {} }
       return (auth ? auth.signOut() : Promise.resolve()).then(limparAparelho).then(function () {
         location.reload();   // recomeça com o banco limpo
@@ -198,7 +230,7 @@
     // Abertura imediata: com a última pessoa e o perfil guardados no aparelho, a página aparece na hora,
     // sem esperar o Firebase restaurar o login (o que leva de meio a alguns segundos em celulares).
     // Quando o login se confirma, tudo é conferido; se não houver login ou a pessoa for outra, a página se ajusta.
-    var adiantado = ultimoUid(), perfilAdiantado = adiantado ? lerPerfil(adiantado) : null;
+    var adiantado = ultimoUid(), perfilAdiantado = adiantado ? perfilOffline(adiantado) : null;
     if (perfilAdiantado) {
       cb({ fase: faseDe(perfilAdiantado), perfil: perfilAdiantado, adiantado: true,
         user: { uid: adiantado, email: perfilAdiantado.email || '', displayName: perfilAdiantado.nome || '', photoURL: perfilAdiantado.foto || '' } });
@@ -211,7 +243,7 @@
       var iniciou = false;
       // Já entrou antes neste aparelho: abre na hora com o perfil guardado e confere com o servidor em
       // segundo plano (a escuta abaixo). Se o acesso tiver mudado, a página se ajusta ou volta ao início.
-      var guardado = lerPerfil(user.uid);
+      var guardado = perfilOffline(user.uid);
       var jaMostrado = adiantado === user.uid; adiantado = '';
       if (guardado) {
         cb({ fase: faseDe(guardado), user: user, perfil: guardado, jaMostrado: jaMostrado });
@@ -223,22 +255,28 @@
         pararPerfil = ref.onSnapshot(function (s) {
           if (!s.exists) { if (!s.metadata.fromCache) cb({ fase: 'erro', user: user, erro: 'Cadastro não encontrado.' }); return; }
           var p = s.data(), conf = !s.metadata.fromCache;
+          // Dados só do cache do aparelho e perfil guardado vencido (30 dias): com internet, espera o servidor;
+          // sem internet, não libera o uso. Bloqueado continua bloqueado.
+          if (!conf && p.status !== 'bloqueado' && !perfilOffline(user.uid)) {
+            if (!navigator.onLine) cb({ fase: 'erro', user: user, erro: lerPerfil(user.uid) ? MSG_EXPIRADO : 'Sem internet. O primeiro acesso precisa de conexão.' });
+            return;
+          }
           guardarPerfil(user.uid, p, conf);
           if (p.status === 'ativo') marcarAcesso(user);
           var g = lerPerfil(user.uid) || p;
           cb({ fase: faseDe(conf ? p : Object.assign({}, p, { precisaCadastro: g.precisaCadastro }), conf), user: user, perfil: p });
         }, function (e) {
-          var c = lerPerfil(user.uid);
+          var c = perfilOffline(user.uid);
           if (c) cb({ fase: faseDe(c), user: user, perfil: c });
-          else cb({ fase: 'erro', user: user, erro: M3E.mensagemErro(e) });
+          else cb({ fase: 'erro', user: user, erro: lerPerfil(user.uid) && !navigator.onLine ? MSG_EXPIRADO : M3E.mensagemErro(e) });
         });
       }
       if (guardado) { escutar(); return; }   // o cadastro já existe: dispensa a consulta extra
       garantirCadastro(user).then(escutar, function (e) {
         // Sem internet: segue com o que estiver guardado no aparelho.
-        var c = lerPerfil(user.uid);
+        var c = perfilOffline(user.uid);
         if (c) { cb({ fase: faseDe(c), user: user, perfil: c }); if (!iniciou) escutar(); }
-        else cb({ fase: 'erro', user: user, erro: navigator.onLine ? M3E.mensagemErro(e) : 'Sem internet. O primeiro acesso precisa de conexão.' });
+        else cb({ fase: 'erro', user: user, erro: navigator.onLine ? M3E.mensagemErro(e) : (lerPerfil(user.uid) ? MSG_EXPIRADO : 'Sem internet. O primeiro acesso precisa de conexão.') });
       });
     });
     return function () { pararAuth(); if (pararPerfil) pararPerfil(); };
