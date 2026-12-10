@@ -434,7 +434,7 @@ button { font: inherit; cursor: pointer; }
     <button id="btn-clear" class="btn danger" type="button">Limpar dados deste ponto</button>
   </section>
 
-  <div class="foot"><span id="saved">O rascunho é guardado automaticamente neste aparelho.</span><span>Versão 27</span></div>
+  <div class="foot"><span id="saved">O rascunho é guardado automaticamente neste aparelho.</span><span>Versão 28</span></div>
 </main>
 
 <div class="bar">
@@ -1077,9 +1077,14 @@ button { font: inherit; cursor: pointer; }
   $('btn-pick-close').addEventListener('click', fecharSheet);
 
   var sheetAberto = null, focoAntes = null;
+  // Navegação por níveis: cada painel aberto ocupa uma entrada do histórico, então o voltar do celular fecha o
+  // painel e volta ao relatório; no relatório, voltar leva ao Início; no Início, voltar fecha o app.
   function abrirSheet(id) {
-    focoAntes = document.activeElement; $(id).hidden = false; document.body.style.overflow = 'hidden'; sheetAberto = id;
-    try { history.pushState({ sheet: id }, ''); } catch (e) {}
+    var trocou = !!sheetAberto;
+    if (trocou && sheetAberto !== id) $(sheetAberto).hidden = true;   // um painel por vez: troca sem empilhar
+    else if (!trocou) focoAntes = document.activeElement;
+    $(id).hidden = false; document.body.style.overflow = 'hidden'; sheetAberto = id;
+    try { if (trocou) history.replaceState({ sheet: id }, ''); else history.pushState({ sheet: id }, ''); } catch (e) {}
   }
   function ocultarSheet() {
     if (!sheetAberto) return;
@@ -1088,6 +1093,21 @@ button { font: inherit; cursor: pointer; }
   }
   function fecharSheet() { if (history.state && history.state.sheet) history.back(); else ocultarSheet(); }
   window.addEventListener('popstate', function () { ocultarSheet(); });
+  // Recarregou com um painel "aberto" no histórico: descarta essa entrada para o voltar não parecer travado.
+  if (history.state && history.state.sheet) history.back();
+  // Início: volta para a tela inicial que abriu o relatório (sem empilhar páginas); se o relatório foi aberto
+  // direto (link ou atalho), troca a página sem deixar o relatório no histórico.
+  function veioDoInicio() {
+    try {
+      var r = new URL(document.referrer), base = new URL('./', location.href);
+      return r.origin === location.origin && (r.pathname === base.pathname || r.pathname === base.pathname + 'index.html');
+    } catch (e) { return false; }
+  }
+  $('btn-inicio').addEventListener('click', function (e) {
+    e.preventDefault();
+    if (veioDoInicio() && history.length > 1) history.go(history.state && history.state.sheet ? -2 : -1);
+    else location.replace('index.html');
+  });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && sheetAberto) fecharSheet(); });
   $('btn-env-close').addEventListener('click', fecharSheet);
   $('btn-ajuda').addEventListener('click', function () { abrirSheet('panel-ajuda'); $('panel-ajuda').scrollTop = 0; $('btn-ajuda-close').focus(); });

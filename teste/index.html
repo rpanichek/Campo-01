@@ -307,13 +307,23 @@ select { width: 100%; font: inherit; font-size: .9rem; color: var(--ink); backgr
     var pend = usuarios.some(function (u) { return u.status === 'pendente'; });
     filtrar(pend ? 'pendente' : 'ativo');
     $('painel').hidden = false; document.body.style.overflow = 'hidden';
+    try { history.pushState({ painel: 1 }, ''); } catch (e) {}   // o botão voltar do celular fecha o painel
     $('btn-painel-fechar').focus();
   }
+  function ocultarPainel() { $('painel').hidden = true; document.body.style.overflow = ''; editando = {}; }
   function fecharPainel(silencioso) {
     if ($('painel').hidden) return;
     if (!silencioso && Object.keys(editando).length && !confirmarDescarte()) return;
-    $('painel').hidden = true; document.body.style.overflow = ''; editando = {};
+    ocultarPainel();
+    if (history.state && history.state.painel) history.back();
   }
+  window.addEventListener('popstate', function () {
+    if ($('painel').hidden) return;
+    if (Object.keys(editando).length) { confirmarDescarte(); try { history.pushState({ painel: 1 }, ''); } catch (e) {} return; }   // alterações não salvas: fica no painel
+    ocultarPainel();
+  });
+  // Recarregou com o painel "aberto" no histórico: descarta essa entrada para o voltar não parecer travado.
+  if (history.state && history.state.painel) history.back();
   function confirmarDescarte() { aviso('Há alterações não salvas. Salve ou toque em Desfazer em cada pessoa.', 5000); return false; }
   $('btn-admin').addEventListener('click', abrirPainel);
   $('btn-painel-fechar').addEventListener('click', function () { fecharPainel(false); });
