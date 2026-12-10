@@ -291,6 +291,7 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
     <details><summary>Visão geral</summary><div class="ct">
       <p>Este módulo controla a saída e a volta dos equipamentos de campo. Cada <b>retirada</b> recebe um código (ex.: RET-20261209-0812-K4P) e fica <b>em campo</b> até todos os itens voltarem.</p>
       <ul><li><b>Comigo:</b> retiradas em seu nome ou que você registrou.</li><li><b>Em campo:</b> tudo que está fora, com quem e desde quando.</li><li><b>Histórico:</b> inclui as devolvidas nos últimos 90 dias.</li></ul>
+      <p><b>Quem vê o quê:</b> no nível Preenchimento você vê só as retiradas no seu nome ou registradas/recebidas por você; itens com outras pessoas aparecem apenas como <b>em uso</b>. No nível Configuração você vê todas as retiradas e a aba <b>Em campo</b>.</p>
     </div></details>
     <details><summary>Nova retirada</summary><div class="ct"><ol>
       <li>Escolha o <b>Colaborador</b> e o <b>Projeto de uso</b>.</li>
@@ -442,6 +443,7 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
   function ocupados(excetoId) {
     var m = {};
     visiveis().forEach(function (r) { if (r.status === 'aberta' && r.id !== excetoId) r.pendentes.forEach(function (c) { m[c] = r; }); });
+    (snap.ocupados || []).forEach(function (c) { if (!m[c]) m[c] = { colaborador: 'outra pessoa', id: '' }; });   // retiradas que você não vê
     return m;
   }
   function mesmoNome(a, b) {
@@ -459,13 +461,17 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
   }
   function render() {
     var todas = visiveis(), lista;
+    var veTudo = snap.veTudo !== false;
+    if (!veTudo && aba === 'campo') aba = 'minhas';
+    document.querySelector('.abas [data-aba="campo"]').hidden = !veTudo;
     var nMinhas = todas.filter(function (r) { return r.status === 'aberta' && minha(r); }).length;
     var nCampo = todas.filter(function (r) { return r.status === 'aberta'; }).length;
     document.querySelectorAll('.abas button').forEach(function (b) {
       var k = b.dataset.aba; b.setAttribute('aria-selected', String(k === aba));
-      b.textContent = k === 'minhas' ? 'Comigo (' + nMinhas + ')' : k === 'campo' ? 'Em campo (' + nCampo + ')' : 'Histórico';
+      if (!veTudo && k === 'minhas') nMinhas = nCampo;
+      b.textContent = k === 'minhas' ? (veTudo ? 'Comigo (' : 'Minhas em campo (') + nMinhas + ')' : k === 'campo' ? 'Em campo (' + nCampo + ')' : 'Histórico';
     });
-    if (aba === 'minhas') lista = todas.filter(function (r) { return (r.status === 'aberta' || r.erro) && minha(r); });
+    if (aba === 'minhas') lista = todas.filter(function (r) { return (r.status === 'aberta' || r.erro) && (!veTudo || minha(r)); });
     else if (aba === 'campo') lista = todas.filter(function (r) { return r.status === 'aberta' || r.erro; });
     else lista = todas;
     var box = $('lista');
@@ -749,7 +755,7 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
       titulo: 'Equipamentos', multi: true, marcados: nova.itens,
       itens: snap.listas.equipamentos.map(function (e) {
         var o = oc[e.c];
-        return { v: e.c, cod: e.c, t: e.d, s: o ? 'Com ' + o.colaborador + ' (' + o.id + ')' : [e.s ? 'Série ' + e.s : '', e.cat].filter(Boolean).join(' · '), dis: !!o };
+        return { v: e.c, cod: e.c, t: e.d, s: o ? (o.id ? 'Com ' + o.colaborador + ' (' + o.id + ')' : 'Em uso em outra retirada') : [e.s ? 'Série ' + e.s : '', e.cat].filter(Boolean).join(' · '), dis: !!o };
       }),
       onOk: function (lista) { nova.itens = lista; erroCampo('r-itens', ''); desenharNova(); }
     });
@@ -1100,6 +1106,7 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
     var n = fila.filter(function (o) { return !o.erro; }).length, nErr = fila.filter(function (o) { return o.erro; }).length, t;
     if (sincronizando) t = envioAtual || 'Enviando registros…';
     else if (!navigator.onLine) t = n ? n + ' registro(s) aguardando internet.' : 'Sem internet: mostrando os dados guardados' + (snap.agora ? ' de ' + dataHora(snap.agora) : '') + '.';
+    else if (/ocupado/i.test(erroSinc)) t = 'O Google está gravando outro envio. Nova tentativa em instantes…';
     else if (erroSinc) t = 'Falha ao atualizar: ' + erroSinc + '. O app tenta de novo sozinho.';
     else if (n) t = n + ' registro(s) aguardando envio.';
     else t = snap.agora ? 'Atualizado às ' + hhmm(snap.agora) + '.' : 'Ainda não atualizado.';
@@ -1140,6 +1147,17 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
     if (sincronizando) return;
     if (!navigator.onLine || !(window.M3E.auth && window.M3E.auth.currentUser)) { if (manual === true) aviso(navigator.onLine ? 'Login ainda não confirmado. Aguarde alguns segundos.' : 'Sem internet.'); statusSinc(); return; }
     sincronizando = true; erroSinc = ''; statusSinc();
+    // Uma sincronização por vez no aparelho, mesmo com o app aberto em duas janelas (evita arquivos em dobro).
+    var fim = function () { sincronizando = false; envioAtual = ''; statusSinc(); };
+    if (navigator.locks && navigator.locks.request) {
+      navigator.locks.request('m3e-equip-sinc', { ifAvailable: true }, function (trava) {
+        if (!trava) { fim(); return; }
+        return dbGet('fila').then(function (f) { if (Array.isArray(f)) fila = f; return rodarSinc(manual); });
+      }).catch(function () { fim(); });
+    } else rodarSinc(manual);
+  }
+  var tReenvio = null;
+  function rodarSinc(manual) {
     var bloqueadas = {}, parar = false, i = 0, enviados = 0;
     function proximo() {
       if (parar || i >= fila.length) return Promise.resolve();
@@ -1153,11 +1171,11 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
         bloqueadas[op.id] = 1; i++; return salvarFila();
       }).then(proximo);
     }
-    proximo().then(function () {
+    return proximo().then(function () {
       if (parar) return;
       etapa('Atualizando a lista…');
       return chamar({ acao: 'eq_estado' }).then(function (j) {
-        snap = { listas: j.listas, retiradas: j.retiradas, agora: j.agora || Date.now(), links: j.links || null };
+        snap = { listas: j.listas, retiradas: j.retiradas, ocupados: j.ocupados || [], veTudo: j.veTudo !== false, agora: j.agora || Date.now(), links: j.links || null };
         // registros ainda na fila que o servidor já aplicou continuam valendo o que veio agora
         return dbSet('snap', snap);
       }, function (e) { erroSinc = e.message; });
@@ -1165,7 +1183,9 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
       sincronizando = false; envioAtual = ''; ultimaSinc = Date.now(); render(); mostrarLinks();
       if (pilha.indexOf('panel-det') >= 0) desenharDetalhe();
       if (enviados) aviso(enviados === 1 ? 'Registro enviado ao Drive.' : enviados + ' registros enviados ao Drive.', 4000);
-      else if (manual === true && erroSinc) aviso('Não foi possível atualizar: ' + erroSinc, 6000);
+      else if (manual === true && erroSinc && !/ocupado/i.test(erroSinc)) aviso('Não foi possível atualizar: ' + erroSinc, 6000);
+      // Google ocupado com outro envio: tenta de novo em 30 s, sem esperar o ciclo de 2 minutos.
+      if (/ocupado/i.test(erroSinc)) { clearTimeout(tReenvio); tReenvio = setTimeout(sincronizar, 30000); }
     });
   }
   $('btn-sinc').addEventListener('click', function () { sincronizar(true); });
