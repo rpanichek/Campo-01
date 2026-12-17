@@ -146,6 +146,11 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
 .pk.on { border-color: var(--teal); background: var(--teal); color: var(--on-teal); } .pk.on small { color: inherit; opacity: .85; }
 .pk:disabled { opacity: .5; }
 .pk .cod { font: 700 .74rem/1 var(--mono); padding: 5px 7px; border-radius: 6px; border: 1px solid currentColor; flex: none; }
+.pk-it { display: flex; gap: 6px; } .pk-it .pk { flex: 1; min-width: 0; }
+.pk-it .rm { flex: none; width: 92px; border: 1.5px solid var(--danger); color: var(--danger); background: transparent; border-radius: 10px; font-size: .75rem; font-weight: 700; }
+.pk-it .rm.armado { background: var(--danger); color: #fff; }
+.pk-gerir { display: grid; gap: 8px; } .ocupado { opacity: .55; pointer-events: none; }
+.pk-form { display: grid; gap: 10px; border: 1.5px dashed var(--teal); border-radius: 10px; padding: 12px; }
 .cam { position: relative; background: #000; border-radius: 12px; overflow: hidden; }
 .cam video { display: block; width: 100%; max-height: 58vh; object-fit: contain; background: #000; }
 .cam .rec { position: absolute; left: 10px; top: 10px; background: rgba(0,0,0,.6); color: #fff; font: 700 .85rem/1 var(--mono); padding: 6px 9px; border-radius: 8px; }
@@ -274,6 +279,16 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
   <div class="ph"><div class="in"><h2 id="h-pk">Selecione</h2><button class="hbtn" type="button" data-fechar id="pk-fechar">Fechar</button></div></div>
   <div class="pb">
     <input id="pk-busca" type="search" placeholder="Pesquisar" autocomplete="off" aria-label="Pesquisar na lista">
+    <div id="pk-gerir" class="pk-gerir" hidden>
+      <button id="pk-novo" class="btn dash" type="button">+ Adicionar novo item</button>
+      <div id="pk-form" class="pk-form" hidden>
+        <label><span class="lbl">Código (patrimônio ou etiqueta)</span><input id="pk-cod" type="text" maxlength="30" autocomplete="off" autocapitalize="characters"></label>
+        <label><span class="lbl">Equipamento</span><input id="pk-nome" type="text" maxlength="120" autocomplete="off"></label>
+        <label><span class="lbl">Nº de série <small>(opcional)</small></span><input id="pk-serie" type="text" maxlength="60" autocomplete="off"></label>
+        <label><span class="lbl">Categoria <small>(opcional)</small></span><input id="pk-cat" type="text" maxlength="60" autocomplete="off"></label>
+        <div class="row2"><button id="pk-salvar" class="btn primary" type="button">Incluir na lista</button><button id="pk-cancelar" class="btn" type="button">Cancelar</button></div>
+      </div>
+    </div>
     <div id="pk-lista" class="pk-lista"></div>
   </div>
   <div class="acoes" id="pk-acoes" hidden><div class="in"><button id="pk-ok" class="btn primary" type="button">Concluir</button></div></div>
@@ -329,7 +344,7 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
     </ul></div></details>
     <details class="so-config" hidden><summary>Configuração: cadastro de equipamentos</summary><div class="ct">
       <p>Os equipamentos ficam na planilha <b>Equipamentos de Campo (APP M3E)</b>, aba <b>Equipamentos</b>: Código, Equipamento, Nº de série, Categoria e Ativo.</p>
-      <ul><li>Use o código da etiqueta/patrimônio; não repita códigos.</li><li><b>Ativo = Não</b> tira o item da lista do app sem apagar o histórico.</li><li>Colaboradores e projetos vêm da planilha <b>Listas - Relatório de Campo</b>.</li><li>Abas <b>Em campo agora</b> e <b>Movimentações</b> são preenchidas pelo app.</li></ul>
+      <ul><li>Use o código da etiqueta/patrimônio; não repita códigos.</li><li><b>Ativo = Não</b> tira o item da lista do app sem apagar o histórico.</li><li><b>Pelo app:</b> nas listas de <b>Equipamentos</b> e de <b>Projeto de uso</b>, toque em <b>+ Adicionar</b> para incluir (equipamento pede código e nome) ou em <b>Remover</b> e depois <b>Confirmar</b> para tirar. Precisa de internet.</li><li>Equipamento em campo não sai da lista até ser devolvido. Remover marca <b>Ativo = Não</b> na planilha (o histórico fica).</li><li>Projetos ficam na planilha <b>Lista de Projetos</b> (a mesma do Relatório de Campo). Colaboradores vêm do cadastro de usuários do app.</li><li>Abas <b>Em campo agora</b> e <b>Movimentações</b> são preenchidas pelo app.</li></ul>
       <p id="aj-links"></p>
     </div></details>
   </div>
@@ -655,25 +670,83 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
   $('btn-ajuda').addEventListener('click', function () { abrirSheet('panel-ajuda'); });
 
   /* ---------- Lista com pesquisa ---------- */
-  var pk = null;   // { itens:[{v,t,s,cod,dis}], multi, sel:{}, onOk }
+  // o: { titulo, itens [{v,t,s,cod,dis}] ou fonte() que os devolve, multi, marcados, onOk, gerir: 'projetos' | 'equipamentos' }
+  // gerir: quem tem nível Configuração inclui e remove itens da lista ali mesmo (vai para a planilha pelo servidor).
+  var pk = null, rmArmado = null, tRm = null, pkOcupado = false;
   function abrirLista(o) {
-    pk = { itens: o.itens, multi: !!o.multi, sel: {}, onOk: o.onOk };
+    var fonte = o.fonte || function () { return o.itens; };
+    pk = { fonte: fonte, itens: fonte(), multi: !!o.multi, sel: {}, onOk: o.onOk, gerir: podeConfigurar ? (o.gerir || null) : null };
     (o.marcados || []).forEach(function (v) { pk.sel[v] = 1; });
     $('h-pk').textContent = o.titulo; $('pk-busca').value = ''; $('pk-acoes').hidden = !pk.multi;
+    rmArmado = null; $('pk-form').hidden = true; $('pk-gerir').hidden = !pk.gerir;
     desenharLista(); abrirSheet('picker');
-    if (o.itens.length > 8) setTimeout(function () { $('pk-busca').focus(); }, 80);
+    if (pk.itens.length > 8 || pk.gerir) setTimeout(function () { $('pk-busca').focus(); }, 80);
   }
   function desenharLista() {
     var q = normaliza($('pk-busca').value), box = $('pk-lista');
     var its = pk.itens.filter(function (i) { return !q || normaliza(i.t + ' ' + (i.s || '') + ' ' + (i.cod || '')).indexOf(q) >= 0; });
     box.innerHTML = its.length ? its.map(function (i) {
-      return '<button class="pk' + (pk.sel[i.v] ? ' on' : '') + '" type="button" data-v="' + esc(i.v) + '"' + (i.dis ? ' disabled' : '') + '>' +
+      var bt = '<button class="pk' + (pk.sel[i.v] ? ' on' : '') + '" type="button" data-v="' + esc(i.v) + '"' + (i.dis ? ' disabled' : '') + '>' +
         (i.cod ? '<span class="cod">' + esc(i.cod) + '</span>' : '') + '<span class="tx">' + esc(i.t) + (i.s ? '<small>' + esc(i.s) + '</small>' : '') + '</span>' + (pk.multi && pk.sel[i.v] ? '✓' : '') + '</button>';
+      if (!pk.gerir) return bt;
+      if (i.dis) return '<div class="pk-it">' + bt + '</div>';   // em campo: não sai da lista
+      var arm = rmArmado === i.v;
+      return '<div class="pk-it">' + bt + '<button class="rm' + (arm ? ' armado' : '') + '" type="button" data-rm="' + esc(i.v) + '" aria-label="' + (arm ? 'Confirmar remoção de ' : 'Remover ') + esc(i.t) + '">' + (arm ? 'Confirmar' : 'Remover') + '</button></div>';
     }).join('') : '<div class="vazio-box">Nada encontrado' + (snap.agora ? '' : '. Conecte-se e toque em Atualizar para carregar as listas') + '.</div>';
     if (pk.multi) { var n = Object.keys(pk.sel).length; $('pk-ok').textContent = n ? 'Concluir (' + n + ')' : 'Concluir'; }
+    if (pk.gerir) {
+      var txt = limpa($('pk-busca').value), existe = pk.itens.some(function (i) { return normaliza(i.t) === normaliza(txt) || (i.cod && normaliza(i.cod) === normaliza(txt)); });
+      $('pk-novo').textContent = txt && !existe ? '+ Adicionar "' + txt + '"' : (pk.gerir === 'projetos' ? '+ Adicionar novo projeto' : '+ Adicionar novo equipamento');
+      $('pk-novo').hidden = !$('pk-form').hidden;
+    }
   }
-  $('pk-busca').addEventListener('input', desenharLista);
+  // Inclui ou remove um item da lista no servidor e atualiza a lista na tela (precisa de internet).
+  function alterarLista(dados, depois) {
+    if (pkOcupado) return;
+    if (!navigator.onLine) { aviso('Sem internet. Incluir ou remover itens da lista precisa de conexão.', 5000); return; }
+    pkOcupado = true; $('pk-gerir').classList.add('ocupado'); $('pk-lista').classList.add('ocupado'); aviso('Atualizando a lista…', 30000);
+    chamar(Object.assign({ acao: 'eq_lista' }, dados), 60000).then(function (j) {
+      snap.listas = j.listas; dbSet('snap', snap);
+      aviso(j.msg || 'Lista atualizada.', 4500);
+      if (pk) { pk.itens = pk.fonte(); if (depois) depois(j); if (pk) desenharLista(); }
+      render();
+    }, function (e) { aviso('Não foi possível alterar a lista: ' + ((e && e.message) || 'erro'), 7000); })
+      .then(function () { pkOcupado = false; $('pk-gerir').classList.remove('ocupado'); $('pk-lista').classList.remove('ocupado'); });
+  }
+  $('pk-novo').addEventListener('click', function () {
+    if (!pk || !pk.gerir) return;
+    var txt = limpa($('pk-busca').value);
+    if (pk.gerir === 'projetos') {
+      if (!txt) { aviso('Digite o nome do novo projeto na pesquisa e toque em Adicionar.', 4500); $('pk-busca').focus(); return; }
+      alterarLista({ lista: 'projetos', op: 'incluir', item: txt }, function () {
+        var achou = pk.itens.filter(function (i) { return normaliza(i.t) === normaliza(txt); })[0];
+        if (achou && !pk.multi) { var f = pk.onOk; fecharSheet(); f(achou.v); }
+      });
+      return;
+    }
+    ['pk-cod', 'pk-nome', 'pk-serie', 'pk-cat'].forEach(function (id) { $(id).value = ''; $(id).classList.remove('err'); });
+    $('pk-nome').value = txt; $('pk-form').hidden = false; $('pk-novo').hidden = true; $('pk-cod').focus();
+  });
+  $('pk-cancelar').addEventListener('click', function () { $('pk-form').hidden = true; desenharLista(); });
+  $('pk-salvar').addEventListener('click', function () {
+    var c = limpa($('pk-cod').value).toUpperCase(), d = limpa($('pk-nome').value);
+    $('pk-cod').classList.toggle('err', !c); $('pk-nome').classList.toggle('err', !d);
+    if (!c || !d) { aviso('Informe o código e o nome do equipamento.'); return; }
+    alterarLista({ lista: 'equipamentos', op: 'incluir', c: c, d: d, s: limpa($('pk-serie').value), cat: limpa($('pk-cat').value) }, function () {
+      $('pk-form').hidden = true; $('pk-busca').value = '';
+      if (pk.multi && pk.itens.some(function (i) { return i.v === c && !i.dis; })) pk.sel[c] = 1;
+    });
+  });
+  $('pk-busca').addEventListener('input', function () { rmArmado = null; desenharLista(); });
   $('pk-lista').addEventListener('click', function (e) {
+    var rm = e.target.closest('[data-rm]');
+    if (rm) {
+      var alvo = rm.dataset.rm; clearTimeout(tRm);
+      if (rmArmado !== alvo) { rmArmado = alvo; tRm = setTimeout(function () { rmArmado = null; if (pk) desenharLista(); }, 3500); desenharLista(); return; }
+      rmArmado = null;
+      alterarLista(pk.gerir === 'projetos' ? { lista: 'projetos', op: 'remover', item: alvo } : { lista: 'equipamentos', op: 'remover', c: alvo }, function () { delete pk.sel[alvo]; });
+      return;
+    }
     var b = e.target.closest('.pk'); if (!b || b.disabled) return;
     var v = b.dataset.v;
     if (pk.multi) { if (pk.sel[v]) delete pk.sel[v]; else pk.sel[v] = 1; desenharLista(); return; }
@@ -884,15 +957,17 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
   }
   $('btn-nova').addEventListener('click', abrirNova);
   $('r-colab').addEventListener('click', function () { if (!podeTerceiros) return; abrirLista({ titulo: 'Colaborador', itens: itensDeTexto(snap.listas.colaboradores), onOk: function (v) { nova.colaborador = v; erroCampo('r-colab', ''); desenharNova(); } }); });
-  $('r-proj').addEventListener('click', function () { abrirLista({ titulo: 'Projeto de uso', itens: itensDeTexto(snap.listas.projetos), onOk: function (v) { nova.projeto = v; erroCampo('r-proj', ''); desenharNova(); } }); });
+  $('r-proj').addEventListener('click', function () { abrirLista({ titulo: 'Projeto de uso', gerir: 'projetos', fonte: function () { return itensDeTexto(snap.listas.projetos); }, onOk: function (v) { nova.projeto = v; erroCampo('r-proj', ''); desenharNova(); } }); });
   $('r-add').addEventListener('click', function () {
     var oc = ocupados();
     abrirLista({
-      titulo: 'Equipamentos', multi: true, marcados: nova.itens,
-      itens: snap.listas.equipamentos.map(function (e) {
-        var o = oc[e.c];
-        return { v: e.c, cod: e.c, t: e.d, s: o ? (o.id ? 'Com ' + o.colaborador + ' (' + o.id + ')' : 'Em uso em outra retirada') : [e.s ? 'Série ' + e.s : '', e.cat].filter(Boolean).join(' · '), dis: !!o };
-      }),
+      titulo: 'Equipamentos', multi: true, marcados: nova.itens, gerir: 'equipamentos',
+      fonte: function () {
+        return snap.listas.equipamentos.map(function (e) {
+          var o = oc[e.c];
+          return { v: e.c, cod: e.c, t: e.d, s: o ? (o.id ? 'Com ' + o.colaborador + ' (' + o.id + ')' : 'Em uso em outra retirada') : [e.s ? 'Série ' + e.s : '', e.cat].filter(Boolean).join(' · '), dis: !!o };
+        });
+      },
       onOk: function (lista) { nova.itens = lista; erroCampo('r-itens', ''); desenharNova(); }
     });
   });
@@ -1005,7 +1080,7 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
   $('d-proj').addEventListener('click', function () {
     var r = achar(detId); if (!r) return;
     var atual = r.projetos.length ? r.projetos[r.projetos.length - 1].p : '';
-    abrirLista({ titulo: 'Novo projeto de uso', itens: itensDeTexto(snap.listas.projetos.filter(function (p) { return p !== atual; })), onOk: function (v) {
+    abrirLista({ titulo: 'Novo projeto de uso', gerir: 'projetos', fonte: function () { return itensDeTexto(snap.listas.projetos.filter(function (p) { return p !== atual; })); }, onOk: function (v) {
       enfileirar({ opId: novoOp(), tipo: 'proj', id: r.id, por: meuEmail(), criadoEm: Date.now(), d: { projeto: v, em: Date.now() } }, null).then(function (ok) {
         if (!ok) { aviso('Não foi possível gravar no aparelho (armazenamento cheio?).', 7000); return; }
         render(); desenharDetalhe(); aviso('Projeto "' + v + '" incluído.'); setTimeout(sincronizar, 500);
@@ -1495,7 +1570,7 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
     podeConfigurar = window.M3E.temNivel(info.perfil, 'equipamentos', 'configurar');
     podeTerceiros = window.M3E.temNivel(info.perfil, 'equipamentos', 'revisar');
     document.querySelectorAll('#panel-ajuda .so-config').forEach(function (el) { el.hidden = !podeConfigurar; });
-    $('aj-nivel').textContent = 'Seu nível: ' + (podeConfigurar ? 'Configuração (vê tudo e lança em nome de outras pessoas)' : podeTerceiros ? 'Revisão (lança em nome de outras pessoas e recebe devoluções)' : 'Preenchimento (lança e vê só o que está no seu nome)') + '. Toque em um assunto para abrir.';
+    $('aj-nivel').textContent = 'Seu nível: ' + (podeConfigurar ? 'Configuração (vê tudo, lança em nome de outras pessoas e mantém as listas)' : podeTerceiros ? 'Revisão (lança em nome de outras pessoas e recebe devoluções)' : 'Preenchimento (lança e vê só o que está no seu nome)') + '. Toque em um assunto para abrir.';
     mostrarLinks(); render();
   }
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
