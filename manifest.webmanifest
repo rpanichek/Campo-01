@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "Relatório de Campo M3E",
-  "short_name": "Relatório M3E",
-  "description": "Relatório de coleta de dados de topografia, offline, com exportação em PDF.",
+  "name": "M3E Campo",
+  "short_name": "M3E Campo",
+  "description": "Aplicativos de campo da Metro Cúbico Engenharia: Relatório de Campo (topografia), offline, com exportação em PDF.",
   "lang": "pt-BR",
   "dir": "ltr",
   "start_url": "./index.html",
