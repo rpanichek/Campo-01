@@ -4,7 +4,7 @@
 (function () {
   'use strict';
   var M3E = window.M3E = window.M3E || {};
-  M3E.versao = '38';
+  M3E.versao = '39';
   M3E.URL_SCRIPT = 'https://script.google.com/macros/s/AKfycbyIdnwmHeHO1Qx7dNNXernbNrh_ADPKYKC_CG8d6XqedUsE0YSRJVNjPnrXrewEojPyOw/exec';
 
   var cfg = window.M3E_FIREBASE || {};
@@ -252,7 +252,10 @@
       }
       function escutar() {
         iniciou = true;
-        pararPerfil = ref.onSnapshot(function (s) {
+        // includeMetadataChanges: sem isso, quando o servidor só confirma os dados que já vieram do cache do aparelho,
+        // o Firestore não avisa de novo e a tela ficava presa em "Verificando acesso…" (1º login ou depois de Sair).
+        pararPerfil = ref.onSnapshot({ includeMetadataChanges: true }, function (s) {
+          if (s.metadata.hasPendingWrites) return;   // gravação local ainda não confirmada: a confirmação chega em seguida
           if (!s.exists) { if (!s.metadata.fromCache) cb({ fase: 'erro', user: user, erro: 'Cadastro não encontrado.' }); return; }
           var p = s.data(), conf = !s.metadata.fromCache;
           // Dados só do cache do aparelho e perfil guardado vencido (30 dias): com internet, espera o servidor;
