@@ -81,7 +81,9 @@ input:focus-visible, button:focus-visible { outline: 3px solid var(--teal); outl
 .rel .kms { display: flex; gap: 14px; font-size: .82rem; flex-wrap: wrap; }
 .rel .kms span b { font-family: var(--mono); }
 .rel .e { font-size: .78rem; color: var(--danger); font-weight: 600; }
-.rel .lanc { border: 0; border-top: 1px solid var(--line); background: var(--field); color: var(--teal); font-weight: 800; padding: 11px; font-size: .9rem; }
+.rel .acs { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--line); }
+.rel .acs button { border: 0; background: var(--field); color: var(--teal); font-weight: 800; padding: 11px; font-size: .9rem; }
+.rel .acs button + button { border-left: 1px solid var(--line); color: var(--ok); }
 .tag { font-size: .68rem; font-weight: 800; padding: 4px 8px; border-radius: 99px; white-space: nowrap; letter-spacing: .02em; }
 .tag.aberto { background: #FFF0D6; color: #8A5300; } .tag.fechado { background: #DDF3E6; color: #17703F; } .tag.fila { background: #E3E7F3; color: #2D4388; } .tag.erro { background: #FBE1DF; color: #B3261E; }
 .gps { font-family: var(--mono); font-size: .8rem; background: var(--field); border: 1.5px dashed var(--line); border-radius: 10px; padding: 10px 12px; color: var(--muted); overflow-wrap: anywhere; }
@@ -206,7 +208,7 @@ input:focus-visible, button:focus-visible { outline: 3px solid var(--teal); outl
 <div id="panel-det" class="panel" role="dialog" aria-modal="true" aria-labelledby="h-det" hidden>
   <div class="ph"><div class="in"><h2 id="h-det">Relatório</h2><button class="hbtn" type="button" data-fechar>Fechar</button></div></div>
   <div class="pb" id="d-corpo"></div>
-  <div class="acoes" id="d-acoes"><div class="in"><button id="d-fechar" class="btn danger" type="button">Fechar sem lançamento</button><button id="d-lancar" class="btn primary" type="button">Lançar KM</button></div></div>
+  <div class="acoes" id="d-acoes"><div class="in"><button id="d-lancar" class="btn" type="button">Lançar KM</button><button id="d-devolver" class="btn primary" type="button">Devolução</button></div></div>
 </div>
 
 <!-- Lançamento -->
@@ -231,9 +233,7 @@ input:focus-visible, button:focus-visible { outline: 3px solid var(--teal); outl
       <button id="l-cam" class="btn" type="button">Tirar foto do hodômetro</button>
       <div class="msg" data-for="l-foto"></div>
     </section>
-    <section class="card"><h2>Devolução do carro</h2>
-      <label class="chk"><input id="l-fechar" type="checkbox"><span>Este é o último lançamento: <b>devolvi o carro</b> e quero <b>fechar o relatório</b>. Depois de fechado, não recebe novos lançamentos.</span></label>
-    </section>
+    <p id="l-dev-aviso" class="hint" hidden>Último lançamento: ao confirmar, o relatório é <b>fechado</b> e não recebe novos lançamentos.</p>
   </div>
   <div class="acoes"><div class="in"><button id="l-confirmar" class="btn primary" type="button">Registrar lançamento</button></div></div>
 </div>
@@ -258,19 +258,19 @@ input:focus-visible, button:focus-visible { outline: 3px solid var(--teal); outl
       <p>Cada uso de um carro é um <b>relatório</b>. Ele é aberto na retirada do carro e fica <b>em aberto</b> até a devolução.</p>
       <ol><li><b>Retirada:</b> toque em <b>Abrir relatório</b>, escolha o projeto, digite a placa e o KM do hodômetro e tire a foto do hodômetro.</li>
       <li><b>Durante o uso:</b> abra o relatório e toque em <b>Lançar KM</b> para registrar o KM atual com nova foto. O deslocamento é calculado sozinho.</li>
-      <li><b>Devolução:</b> faça o último lançamento marcando <b>devolvi o carro e quero fechar o relatório</b>.</li></ol>
+      <li><b>Devolução:</b> no relatório, toque em <b>Devolução</b>, informe o KM final e a foto. O relatório é fechado (só fecha pela devolução).</li></ol>
       <p>Data, hora e localização são registradas sozinhas no momento do lançamento.</p>
     </div></details>
     <details><summary>Quem vê o quê</summary><div class="ct"><ul>
       <li><b>Preenchimento:</b> abre relatórios só no seu nome e vê só os seus.</li>
       <li><b>Revisão:</b> também abre relatórios em nome de outra pessoa.</li>
-      <li><b>Configuração:</b> vê todos os relatórios e pode fechar um relatório esquecido em aberto.</li>
+      <li><b>Configuração:</b> vê todos os relatórios e pode registrar a devolução de um relatório esquecido em aberto.</li>
       <li>Uma placa só pode ter um relatório em aberto por vez.</li>
     </ul></div></details>
     <details><summary>Sem internet</summary><div class="ct"><p>Tudo fica guardado no aparelho e é enviado sozinho quando a internet voltar. A linha abaixo das abas mostra quantos registros aguardam envio. Não saia da conta antes do envio.</p></div></details>
     <details><summary>Arquivos no Drive</summary><div class="ct"><p>Pasta <b>Controle KM Veículos</b>: a planilha com todos os lançamentos e uma pasta por colaborador com o PDF de cada relatório (atualizado a cada lançamento) e as fotos do hodômetro. O link do PDF aparece dentro do relatório.</p></div></details>
     <details class="so-config" hidden><summary>Configuração</summary><div class="ct">
-      <p>Abra um relatório em aberto de outra pessoa e toque em <b>Fechar sem lançamento</b> para encerrar um relatório esquecido. O fechamento fica registrado com seu e-mail.</p>
+      <p>Relatório esquecido em aberto: abra-o e toque em <b>Devolução</b> para registrar o KM final com foto e fechar. O registro fica com seu e-mail.</p>
       <p><b>Projetos:</b> vêm da planilha <b>Lista de Projetos</b> (a mesma do Relatório de Campo e de Equipamentos). Na lista de Projeto, digite na pesquisa e toque em <b>+ Adicionar</b>, ou toque em <b>Remover</b> e depois <b>Confirmar</b>. Precisa de internet.</p>
       <p id="aj-links"></p>
     </div></details>
@@ -390,8 +390,6 @@ input:focus-visible, button:focus-visible { outline: 3px solid var(--teal); outl
         var u = r.entradas[r.entradas.length - 1];
         r.entradas.push({ n: r.entradas.length + 1, op: o.opId, tipo: o.fechar ? 'devolucao' : 'lancamento', em: o.em, km: o.km, ant: u ? u.km : null, desl: u ? o.km - u.km : null, lat: o.lat, lon: o.lon, prec: o.prec, fila: true });
         if (o.fechar && r.status === 'aberto') { r.status = 'fechado'; r.fechado = { em: o.em, motivo: 'devolucao' }; }
-      } else if (o.tipo === 'fechar') {
-        if (r && r.status === 'aberto') { r.status = 'fechado'; r.fechado = { em: o.em, motivo: 'sem lançamento' }; }
       }
       if (r) { r.pend = (r.pend || 0) + 1; if (o.erro) r.erro = o.erro; }
     });
@@ -441,13 +439,14 @@ input:focus-visible, button:focus-visible { outline: 3px solid var(--teal); outl
           '<div class="kms"><span>Inicial <b>' + km(r.entradas[0] && r.entradas[0].km) + '</b></span><span>' + (r.status === 'aberto' ? 'Atual' : 'Final') + ' <b>' + km(r.kmAtual) + '</b></span><span>Rodado <b>' + km(r.total) + ' km</b></span></div>' +
           '<div class="m">' + (u ? 'Último registro: ' + dataHora(u.em) : '') + ' · ' + r.entradas.length + (r.entradas.length === 1 ? ' registro' : ' registros') + '</div>' +
           (r.erro ? '<div class="e">' + esc(r.erro) + '</div>' : '') +
-          '</button>' + (podeLancar(r) ? '<button class="lanc" type="button" data-lancar="' + esc(r.id) + '">Lançar KM ›</button>' : '') + '</div>';
+          '</button>' + (podeLancar(r) ? '<div class="acs"><button type="button" data-lancar="' + esc(r.id) + '">Lançar KM ›</button><button type="button" data-devolver="' + esc(r.id) + '">Devolução ›</button></div>' : '') + '</div>';
       }).join('');
     }
     statusSinc();
   }
   $('lista').addEventListener('click', function (e) {
-    var l = e.target.closest('[data-lancar]'); if (l) { abrirLancamento(l.dataset.lancar); return; }
+    var l = e.target.closest('[data-lancar]'); if (l) { abrirLancamento(l.dataset.lancar, false); return; }
+    var dv = e.target.closest('[data-devolver]'); if (dv) { abrirLancamento(dv.dataset.devolver, true); return; }
     var b = e.target.closest('[data-id]'); if (b) abrirDetalhe(b.dataset.id);
   });
   document.querySelectorAll('.abas button').forEach(function (b) {
@@ -697,18 +696,11 @@ input:focus-visible, button:focus-visible { outline: 3px solid var(--teal); outl
     var b = $('d-descartar'); if (b) b.addEventListener('click', function () { descartarErros(r.id); });
     var aberto = r.status === 'aberto' && !r.erro;
     $('d-lancar').hidden = !aberto;
-    $('d-fechar').hidden = !(aberto && podeConfigurar && !r.local);
-    $('d-acoes').hidden = $('d-lancar').hidden && $('d-fechar').hidden;
+    $('d-devolver').hidden = !aberto;
+    $('d-acoes').hidden = !aberto;
   }
-  $('d-lancar').addEventListener('click', function () { abrirLancamento(detId); });
-  $('d-fechar').addEventListener('click', function () {
-    var r = relVisivel(detId); if (!r) return;
-    if (!confirm('Fechar o relatório da placa ' + placaTxt(r.placa) + ' (' + r.colaborador + ') sem um lançamento final?\n\nO KM final fica ' + km(r.kmAtual) + ' e o relatório não recebe mais lançamentos.')) return;
-    enfileirar({ opId: novoOp(), tipo: 'fechar', id: r.id, em: Date.now() }).then(function (ok) {
-      if (!ok) { aviso('O aparelho não conseguiu guardar. Tente de novo.'); return; }
-      desenharDetalhe(); render(); sincronizar();
-    });
-  });
+  $('d-lancar').addEventListener('click', function () { abrirLancamento(detId, false); });
+  $('d-devolver').addEventListener('click', function () { abrirLancamento(detId, true); });
   // Registro recusado pelo servidor (ex.: placa já em uso): sai do aparelho junto com os registros seguintes do mesmo relatório.
   function descartarErros(id) {
     var dele = fila.filter(function (o) { return o.id === id && opMinha(o); });
@@ -730,17 +722,19 @@ input:focus-visible, button:focus-visible { outline: 3px solid var(--teal); outl
     var dv = k != null && lanc.ant != null ? k - lanc.ant : null;
     $('l-desl').textContent = dv == null ? '—' : km(dv) + ' km';
     $('l-desl-box').classList.toggle('neg', dv != null && dv < 0);
-    $('l-confirmar').textContent = $('l-fechar').checked ? 'Registrar e fechar relatório' : 'Registrar lançamento';
+    $('h-lanc').textContent = lanc.fechar ? 'Devolução do carro' : 'Lançar KM';
+    $('l-dev-aviso').hidden = !lanc.fechar;
+    $('l-confirmar').textContent = lanc.fechar ? 'Registrar devolução e fechar' : 'Registrar lançamento';
   }
-  function abrirLancamento(id) {
+  // fechar: true = devolução do carro (último lançamento, fecha o relatório).
+  function abrirLancamento(id, fechar) {
     var r = relVisivel(id); if (!r || !podeLancar(r)) return;
-    lanc = { id: id, foto: '' };
-    $('l-km').value = ''; $('l-fechar').checked = false; $('l-foto').innerHTML = ''; $('l-cam').textContent = 'Tirar foto do hodômetro';
+    lanc = { id: id, foto: '', fechar: !!fechar };
+    $('l-km').value = ''; $('l-foto').innerHTML = ''; $('l-cam').textContent = 'Tirar foto do hodômetro';
     limparErros('panel-lanc'); desenharLanc(); relogioAo('l-quando');
     abrirSheet('panel-lanc'); gpsL.zerar(); gpsL.iniciar();
   }
   $('l-km').addEventListener('input', function () { var c = this.value.replace(/\D/g, ''); if (c !== this.value) this.value = c; erroCampo('l-km', ''); desenharLanc(); });
-  $('l-fechar').addEventListener('change', desenharLanc);
   $('l-confirmar').addEventListener('click', function () {
     limparErros('panel-lanc');
     var k = numKm($('l-km').value), loc = gpsL.dados(), erros = 0;
@@ -750,8 +744,8 @@ input:focus-visible, button:focus-visible { outline: 3px solid var(--teal); outl
     if (!loc) { erroCampo('l-gps', 'Aguarde a localização ou toque em Sem sinal de GPS.'); erros++; }
     if (!lanc.foto) { erroCampo('l-foto', 'Tire a foto do hodômetro.'); erros++; }
     if (erros) { aviso('Confira os campos marcados.'); return; }
-    var fechar = $('l-fechar').checked;
-    if (fechar && !confirm('Registrar o KM ' + km(k) + ' e FECHAR o relatório? Depois de fechado ele não recebe novos lançamentos.')) return;
+    var fechar = lanc.fechar;
+    if (fechar && !confirm('Registrar a devolução com KM ' + km(k) + ' e FECHAR o relatório? Depois de fechado ele não recebe novos lançamentos.')) return;
     gpsL.parar();
     var op = Object.assign({ opId: novoOp(), tipo: 'lancar', id: lanc.id, km: k, em: Date.now(), fechar: fechar }, loc);
     $('l-confirmar').disabled = true;
@@ -807,8 +801,7 @@ input:focus-visible, button:focus-visible { outline: 3px solid var(--teal); outl
       } else if (op.tipo === 'lancar') {
         if (!b64) throw new Error('A foto deste lançamento se perdeu no aparelho. Exclua o registro e lance de novo.');
         d = Object.assign({ acao: 'km_lancar', id: op.id, op: op.opId, km: op.km, em: op.em, foto: b64, fechar: op.fechar === true }, gps);
-      } else if (op.tipo === 'fechar') d = { acao: 'km_fechar', id: op.id, em: op.em };
-      else return null;
+      } else throw new Error('Registro de uma versão antiga do app (fechar sem lançamento não existe mais). Exclua este registro e faça a Devolução.');
       etapa('Enviando ' + (op.tipo === 'abrir' ? 'abertura' : op.tipo === 'fechar' ? 'fechamento' : 'lançamento') + ' de ' + op.id + '…');
       return chamar(d).then(function (j) { guardarRel(j.rel); if (j.aviso) aviso(j.aviso, 6000); });
     });
@@ -891,7 +884,7 @@ input:focus-visible, button:focus-visible { outline: 3px solid var(--teal); outl
     podeConfigurar = window.M3E.temNivel(info.perfil, 'km', 'configurar');
     podeTerceiros = window.M3E.temNivel(info.perfil, 'km', 'revisar');
     document.querySelectorAll('#panel-ajuda .so-config').forEach(function (el) { el.hidden = !podeConfigurar; });
-    $('aj-nivel').textContent = 'Seu nível: ' + (podeConfigurar ? 'Configuração (vê todos os relatórios e fecha relatórios esquecidos)' : podeTerceiros ? 'Revisão (abre relatórios em nome de outras pessoas)' : 'Preenchimento (relatórios só no seu nome)') + '. Toque em um assunto para abrir.';
+    $('aj-nivel').textContent = 'Seu nível: ' + (podeConfigurar ? 'Configuração (vê todos os relatórios e registra a devolução de relatórios esquecidos)' : podeTerceiros ? 'Revisão (abre relatórios em nome de outras pessoas)' : 'Preenchimento (relatórios só no seu nome)') + '. Toque em um assunto para abrir.';
     mostrarLinks(); render();
   }
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
