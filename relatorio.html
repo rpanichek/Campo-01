@@ -176,7 +176,7 @@ button { font: inherit; cursor: pointer; }
 .pick { width: 100%; text-align: left; font: inherit; color: var(--ink); background-color: var(--field); border: 1.5px solid var(--line); border-radius: 10px; padding: 12px 36px 12px 12px; min-height: 48px; overflow-wrap: anywhere; cursor: pointer;
   background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 20px) 55%, calc(100% - 14px) 55%; background-size: 6px 6px; background-repeat: no-repeat; }
 .pick.vazio { color: var(--muted); }
-.pick.fixo { background-image: none; background-color: var(--panel, #f3f5fa); cursor: default; opacity: 1; color: var(--ink); }
+.pick.fixo { background-image: none; background-color: var(--field); cursor: default; opacity: 1; color: var(--ink); -webkit-text-fill-color: var(--ink); border-style: dashed; }
 #f-data[readonly] { pointer-events: none; opacity: .85; border-style: dashed; }
 #f-data[readonly]::-webkit-calendar-picker-indicator { display: none; }
 #pick-busca { position: sticky; top: calc(62px + env(safe-area-inset-top, 0px)); z-index: 1; margin-bottom: 0; }
@@ -435,7 +435,7 @@ button { font: inherit; cursor: pointer; }
     <button id="btn-clear" class="btn danger" type="button">Limpar dados deste ponto</button>
   </section>
 
-  <div class="foot"><span id="saved">O rascunho é guardado automaticamente neste aparelho.</span><span>Versão 44</span></div>
+  <div class="foot"><span id="saved">O rascunho é guardado automaticamente neste aparelho.</span><span>Versão 45</span></div>
 </main>
 
 <div class="bar">
@@ -1232,7 +1232,7 @@ button { font: inherit; cursor: pointer; }
     } else if (estado.gpsFonte === 'manual') {
       html += '<br>Digitadas manualmente';
     }
-    html += '<br><a href="' + linkMaps(c) + '" target="_blank" rel="noopener">Abrir o local no Google Maps ↗</a>';
+    html += '<br><a ' + M3E.attrMapa(c.lat, c.lon) + '>Abrir o local no Google Maps ↗</a>';
     box.innerHTML = html;
   }
   var watchId = null, gpsTimer = null;

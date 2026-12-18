@@ -55,7 +55,7 @@ input:focus-visible, button:focus-visible { outline: 3px solid var(--teal); outl
 .pick { width: 100%; text-align: left; font: inherit; color: var(--ink); background-color: var(--field); border: 1.5px solid var(--line); border-radius: 10px; padding: 12px 36px 12px 12px; min-height: 48px; overflow-wrap: anywhere;
   background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 20px) 55%, calc(100% - 14px) 55%; background-size: 6px 6px; background-repeat: no-repeat; }
 .pick.vazio { color: var(--muted); }
-.pick.fixo { cursor: default; background-image: none; padding-right: 12px; }
+.pick.fixo { cursor: default; background-image: none; padding-right: 12px; opacity: 1; color: var(--ink); -webkit-text-fill-color: var(--ink); }
 .err { border-color: var(--danger) !important; }
 .msg { color: var(--danger); font-size: .8rem; margin-top: 4px; }
 .msg:empty { display: none; }
@@ -551,7 +551,7 @@ input:focus-visible, button:focus-visible { outline: 3px solid var(--teal); outl
       if (txt) { $(saida).textContent = txt; return; }
       if (g.pos) {
         $(saida).innerHTML = 'Lat <b>' + g.pos.lat.toFixed(6) + '</b> · Lon <b>' + g.pos.lon.toFixed(6) + '</b><br>Precisão <b class="' + (g.pos.acc <= 30 ? 'ok-txt' : 'no-txt') + '">±' + Math.round(g.pos.acc) + ' m</b> · ' + hhmm(g.pos.t) +
-          ' · <a href="' + linkMaps(g.pos.lat, g.pos.lon) + '" target="_blank" rel="noopener">ver no mapa ↗</a>';
+          ' · <a ' + M3E.attrMapa(g.pos.lat, g.pos.lon) + '>ver no mapa ↗</a>';
       } else if (g.sem) $(saida).textContent = 'Será registrado sem localização (sem sinal de GPS).';
       else $(saida).textContent = 'Buscando localização…';
     }
@@ -696,7 +696,7 @@ input:focus-visible, button:focus-visible { outline: 3px solid var(--teal); outl
       var tipo = e.tipo === 'abertura' ? 'Abertura (retirada)' : e.tipo === 'devolucao' ? 'Devolução' : 'Lançamento';
       return '<div class="' + (e.fila ? 'fila' : '') + '"><b>' + tipo + '</b> · ' + dataHora(e.em) + (e.fila ? ' <span class="tag fila">no aparelho</span>' : '') +
         '<small>KM <b class="k">' + km(e.km) + '</b>' + (e.ant != null ? ' · anterior ' + km(e.ant) + ' · deslocamento <b class="k">' + km(e.desl) + ' km</b>' : '') + '</small>' +
-        '<small>' + (e.lat != null ? '<a href="' + linkMaps(e.lat, e.lon) + '" target="_blank" rel="noopener">Localização ↗</a>' + (e.prec ? ' ±' + Math.round(e.prec) + ' m' : '') : 'Sem localização') +
+        '<small>' + (e.lat != null ? '<a ' + M3E.attrMapa(e.lat, e.lon) + '>Localização ↗</a>' + (e.prec ? ' ±' + Math.round(e.prec) + ' m' : '') : 'Sem localização') +
         (e.foto && e.foto.url ? ' · <a href="' + esc(e.foto.url) + '" target="_blank" rel="noopener">Foto do hodômetro ↗</a>' : '') + (e.por ? ' · ' + esc(e.por) : '') + '</small></div>';
     }).join('') + '</div></section>';
     $('d-corpo').innerHTML = h;

@@ -4,7 +4,7 @@
 (function () {
   'use strict';
   var M3E = window.M3E = window.M3E || {};
-  M3E.versao = '44';
+  M3E.versao = '45';
   M3E.URL_SCRIPT = 'https://script.google.com/macros/s/AKfycbyIdnwmHeHO1Qx7dNNXernbNrh_ADPKYKC_CG8d6XqedUsE0YSRJVNjPnrXrewEojPyOw/exec';
 
   var cfg = window.M3E_FIREBASE || {};
@@ -165,6 +165,19 @@
     if (db) tarefas.push(db.terminate().then(function () { return db.clearPersistence(); }).catch(function () {}));
     return Promise.all(tarefas);
   }
+  // Atributos de link "ver no mapa" na tela. No Android abre direto o app Google Maps (o link web, dentro do app
+  // instalado, parava numa página do Google pedindo "upgrade"); sem o app instalado, cai no site do Maps.
+  // Nos PDFs continua o link web (linkMaps de cada página).
+  M3E.attrMapa = function (lat, lon) {
+    var q = Number(lat).toFixed(7) + ',' + Number(lon).toFixed(7);
+    var web = 'https://www.google.com/maps/search/?api=1&query=' + q;
+    if (/Android/i.test(navigator.userAgent)) {
+      return 'href="intent://maps.google.com/maps?q=' + q + '#Intent;scheme=https;package=com.google.android.apps.maps;S.browser_fallback_url=' +
+        encodeURIComponent(web) + ';end"';
+    }
+    return 'href="' + web + '" target="_blank" rel="noopener"';
+  };
+
   // Janela de confirmação do próprio app (no lugar do confirm() do navegador, que mostra o endereço do site no topo).
   // Devolve Promise<boolean>. op: { ok: 'Texto do botão', cancelar: 'Cancelar', perigo: true (botão vermelho) }
   M3E.confirmar = function (texto, op) {

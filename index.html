@@ -68,6 +68,8 @@ button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible
 .mods { display: grid; gap: 10px; }
 .mod { display: flex; align-items: center; gap: 14px; text-decoration: none; color: inherit; border: 1.5px solid var(--line); border-radius: 12px; background: var(--field); padding: 14px; min-height: 72px; }
 .mod .sig { width: 48px; height: 48px; border-radius: 12px; background: var(--teal); color: var(--on-teal); display: grid; place-items: center; font-weight: 800; flex: none; }
+.mod .sig.fig { background: none; }
+.mod .sig.fig svg { width: 48px; height: 48px; display: block; }
 .mod b { display: block; }
 .mod small { display: block; color: var(--muted); font-size: .8rem; }
 .mod .nv { margin-left: auto; font-size: .72rem; font-weight: 700; color: var(--teal); white-space: nowrap; }
@@ -333,7 +335,7 @@ select { width: 100%; font: inherit; font-size: .9rem; color: var(--ink); backgr
     $('inicio-tel').textContent = p.telefone ? 'Telefone: ' + p.telefone : '';
     var nomeNivel = {}; NIVEIS.forEach(function (n) { nomeNivel[n.id] = n.nome; });
     var html = MODS.filter(function (m) { return M3E.nivel(p, m.id); }).map(function (m) {
-      return '<a class="mod" href="' + esc(m.pagina) + '"><span class="sig">' + esc(m.sigla) + '</span>' +
+      return '<a class="mod" href="' + esc(m.pagina) + '">' + (m.figura ? '<span class="sig fig">' + m.figura + '</span>' : '<span class="sig">' + esc(m.sigla) + '</span>') +
         '<span><b>' + esc(m.nome) + '</b><small>' + esc(m.descricao) + '</small></span>' +
         '<span class="nv">' + esc(nomeNivel[M3E.nivel(p, m.id)]) + '</span></a>';
     }).join('');

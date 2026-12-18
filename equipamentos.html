@@ -90,7 +90,7 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
 .ap p { margin: 0; font-size: .85rem; }
 .ap .row2 { display: flex; gap: 8px; flex-wrap: wrap; }
 .ap input { width: 100%; font: inherit; padding: 10px; border: 1.5px solid var(--line); border-radius: 10px; }
-.pick.fixo { cursor: default; background-image: none; }
+.pick.fixo { cursor: default; background-image: none; opacity: 1; color: var(--ink); -webkit-text-fill-color: var(--ink); }
 .tag.campo { background: #FFF0D6; color: #8A5300; } .tag.ok { background: #DDF3E6; color: #17703F; } .tag.fila { background: #E3E7F3; color: #2D4388; } .tag.erro { background: #FBE1DF; color: #B3261E; }
 .it { display: flex; gap: 10px; align-items: center; background: var(--field); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
 .it .cod { font: 700 .74rem/1 var(--mono); background: var(--surface); border: 1px solid var(--line); color: var(--teal); padding: 5px 7px; border-radius: 6px; flex: none; }
@@ -762,7 +762,7 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
       if (txt) { $(saida).textContent = txt; return; }
       if (g.pos) {
         $(saida).innerHTML = 'Lat <b>' + g.pos.lat.toFixed(6) + '</b> · Lon <b>' + g.pos.lon.toFixed(6) + '</b><br>Precisão <b class="' + (g.pos.acc <= 15 ? 'ok-txt' : 'no-txt') + '">±' + fmt(g.pos.acc, 0) + ' m</b> · ' + hhmm(g.pos.t) +
-          ' · <a href="' + linkMaps(g.pos.lat, g.pos.lon) + '" target="_blank" rel="noopener">ver no mapa ↗</a>';
+          ' · <a ' + M3E.attrMapa(g.pos.lat, g.pos.lon) + '>ver no mapa ↗</a>';
       } else if (g.sem) $(saida).textContent = 'Registrado sem localização (sem sinal de GPS).';
       else $(saida).textContent = 'Toque em Capturar GPS.';
     }
@@ -1027,7 +1027,7 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px
     var ret = r.retirada, ultimo = r.projetos.length ? r.projetos[r.projetos.length - 1] : null;
     html += '<section class="card"><h2>Responsável</h2><div class="ret" style="border:0;padding:0"><span class="h"><b style="font-family:var(--font)">' + esc(r.colaborador) + '</b>' + tagDe(r) + '</span>' +
       '<span class="m">Retirado em ' + dataHora(ret.em) + (ret.por ? ' · registrado por ' + esc(ret.por) : '') + '</span>' +
-      '<span class="m">' + (ret.lat != null ? 'Local: ' + Number(ret.lat).toFixed(6) + ', ' + Number(ret.lon).toFixed(6) + ' · <a href="' + linkMaps(ret.lat, ret.lon) + '" target="_blank" rel="noopener">mapa ↗</a>' : 'Local: sem localização') + '</span>' +
+      '<span class="m">' + (ret.lat != null ? 'Local: ' + Number(ret.lat).toFixed(6) + ', ' + Number(ret.lon).toFixed(6) + ' · <a ' + M3E.attrMapa(ret.lat, ret.lon) + '>mapa ↗</a>' : 'Local: sem localização') + '</span>' +
       (ret.porNome && r.colabUid && ret.por !== meuEmail() || (r.aceite) ? '<span class="m">Registrado por ' + esc(ret.porNome || ret.por) + (r.aceite ? ' em nome de ' + esc(r.colaborador) : '') + '</span>' : '') +
       (r.aceite ? '<span class="m"><b>' + (r.aceite.status === 'pendente' ? 'Aguardando o aceite de ' + esc(r.colaborador) : r.aceite.status === 'aceita' ? 'Aceita por ' + esc(r.colaborador) + ' em ' + dataHora(r.aceite.em) : '<span class="no-txt">Recusada por ' + esc(r.colaborador) + ' em ' + dataHora(r.aceite.em) + ': ' + esc(r.aceite.motivo) + '</span>') + '</b></span>' : '') +
       (ret.obs ? '<span class="m">Obs.: ' + esc(ret.obs) + '</span>' : '') + '</div></section>';
