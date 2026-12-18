@@ -1,0 +1,869 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#FFFFFF">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Controle KM · M3E</title>
+<style>
+/* Mesmo visual dos outros módulos: cartões em coluna única e ações fixas no rodapé (uso com uma mão). */
+:root {
+  --teal: #2D4388; --on-teal: #FFFFFF; --bg: #EEF0F6; --surface: #FFFFFF; --ink: #26262A; --muted: #575756;
+  --line: #D3D7E3; --field: #F6F7FB; --danger: #B3261E; --ok: #17703F; --warn: #B26A00;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", "Roboto Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --teal: #8FA3E6; --on-teal: #0E1633; --bg: #101426; --surface: #1A2036; --ink: #ECEEF6; --muted: #B4B8C8;
+    --line: #2E3654; --field: #131830; --danger: #FF8F86; --ok: #5FD392; --warn: #FFB74D; color-scheme: dark; }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 16px/1.45 var(--font); padding-inline: 16px; padding-block: 0 104px; -webkit-text-size-adjust: 100%; }
+button { font: inherit; cursor: pointer; }
+header.top { background: #fff; color: #2D4388; border-bottom: 3px solid #2D4388; margin-inline: -16px; padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 10px; position: sticky; top: 0; z-index: 5; }
+header.top .in { max-width: 640px; margin-inline: auto; display: flex; align-items: center; gap: 12px; }
+header.top .logo { height: 40px; width: auto; display: block; flex: none; }
+header.top .grow { flex: 1; min-width: 0; }
+header.top h1 { margin: 0; font-size: 1rem; line-height: 1.2; font-weight: 700; color: #2D4388; }
+header.top p { margin: 2px 0 0; font-size: .7rem; color: #575756; letter-spacing: .06em; text-transform: uppercase; }
+header.top .ico { width: 36px; height: 36px; flex: none; display: inline-grid; place-items: center; padding: 0; border-radius: 10px; border: 1.5px solid #2D4388; background: transparent; color: #2D4388; font: 800 1.05rem/1 var(--font); text-decoration: none; }
+header.top .ico svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+header.top .sep { color: #b9bccb; margin: 0 5px; }
+header.top .st { display: inline-flex; align-items: center; gap: 5px; text-transform: none; letter-spacing: 0; font-weight: 600; color: #2D4388; }
+header.top .st::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #5FD392; }
+header.top .st.off { color: #B26A00; } header.top .st.off::before { background: #FFB74D; }
+@media (max-width: 400px) {
+  header.top { padding-inline: 12px; margin-inline: -12px; }
+  header.top .in { gap: 6px; } header.top .logo { height: 30px; margin-right: 4px; } header.top h1 { font-size: .95rem; }
+  header.top .ico { width: 34px; height: 34px; }
+}
+main { max-width: 640px; margin-inline: auto; padding-block: 14px; display: grid; gap: 12px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; display: grid; gap: 12px; }
+.card > h2 { margin: 0; font-size: .75rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+.lbl { display: block; font-size: .82rem; font-weight: 600; margin-bottom: 6px; }
+.lbl small { font-weight: 400; color: var(--muted); }
+input[type=text], input[type=search] { width: 100%; font: inherit; color: var(--ink); background: var(--field); border: 1.5px solid var(--line); border-radius: 10px; padding: 12px; min-height: 48px; appearance: none; -webkit-appearance: none; }
+input.km { font: 700 1.25rem/1 var(--mono); letter-spacing: .02em; }
+input.placa { font: 700 1.15rem/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+input:focus-visible, button:focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
+.pick { width: 100%; text-align: left; font: inherit; color: var(--ink); background-color: var(--field); border: 1.5px solid var(--line); border-radius: 10px; padding: 12px 36px 12px 12px; min-height: 48px; overflow-wrap: anywhere;
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 20px) 55%, calc(100% - 14px) 55%; background-size: 6px 6px; background-repeat: no-repeat; }
+.pick.vazio { color: var(--muted); }
+.pick.fixo { cursor: default; background-image: none; padding-right: 12px; }
+.err { border-color: var(--danger) !important; }
+.msg { color: var(--danger); font-size: .8rem; margin-top: 4px; }
+.msg:empty { display: none; }
+.hint { color: var(--muted); font-size: .78rem; margin: 0; }
+.btn { min-height: 48px; padding: 0 16px; border-radius: 10px; border: 1.5px solid var(--teal); background: transparent; color: var(--teal); font-weight: 700; }
+.btn.primary { background: var(--teal); color: var(--on-teal); }
+.btn.sm { min-height: 40px; padding: 0 12px; font-size: .85rem; }
+.btn.danger { border-color: var(--danger); color: var(--danger); }
+.btn:disabled { opacity: .55; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.abas { display: flex; background: var(--surface); border-radius: 12px; border: 1px solid var(--line); padding: 3px; gap: 3px; }
+.abas button { flex: 1; border: 0; background: none; padding: 9px 0; font-size: .82rem; font-weight: 700; color: var(--muted); border-radius: 9px; }
+.abas button[aria-selected=true] { background: var(--teal); color: var(--on-teal); }
+.sinc { display: flex; align-items: center; gap: 10px; font-size: .8rem; color: var(--muted); padding: 0 2px; }
+.sinc span { flex: 1; } .sinc.erro span { color: var(--danger); }
+.lista { display: grid; gap: 10px; }
+.vazio-box { text-align: center; color: var(--muted); font-size: .88rem; padding: 26px 12px; border: 1.5px dashed var(--line); border-radius: 12px; }
+.rel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; display: grid; overflow: hidden; }
+.rel > button.abre { text-align: left; width: 100%; background: none; border: 0; padding: 12px 14px; display: grid; gap: 6px; color: var(--ink); }
+.rel .h { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.rel .h b { font: 700 1.02rem/1 var(--mono); letter-spacing: .06em; }
+.rel .m { font-size: .8rem; color: var(--muted); overflow-wrap: anywhere; }
+.rel .kms { display: flex; gap: 14px; font-size: .82rem; flex-wrap: wrap; }
+.rel .kms span b { font-family: var(--mono); }
+.rel .e { font-size: .78rem; color: var(--danger); font-weight: 600; }
+.rel .lanc { border: 0; border-top: 1px solid var(--line); background: var(--field); color: var(--teal); font-weight: 800; padding: 11px; font-size: .9rem; }
+.tag { font-size: .68rem; font-weight: 800; padding: 4px 8px; border-radius: 99px; white-space: nowrap; letter-spacing: .02em; }
+.tag.aberto { background: #FFF0D6; color: #8A5300; } .tag.fechado { background: #DDF3E6; color: #17703F; } .tag.fila { background: #E3E7F3; color: #2D4388; } .tag.erro { background: #FBE1DF; color: #B3261E; }
+.gps { font-family: var(--mono); font-size: .8rem; background: var(--field); border: 1.5px dashed var(--line); border-radius: 10px; padding: 10px 12px; color: var(--muted); overflow-wrap: anywhere; }
+.gps b { color: var(--ink); } .gps a { color: var(--teal); font-weight: 700; font-family: var(--font); }
+.quando { font-weight: 700; font-size: 1.05rem; color: var(--teal); }
+.ok-txt { color: var(--ok); font-weight: 700; } .no-txt { color: var(--danger); font-weight: 700; }
+.calc { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.calc div { background: var(--field); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; }
+.calc small { display: block; color: var(--muted); font-size: .72rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.calc b { font: 700 1.1rem/1.3 var(--mono); }
+.calc .neg b { color: var(--danger); }
+.foto-box { border-radius: 10px; overflow: hidden; border: 1px solid var(--line); background: #0e1430; }
+.foto-box img { display: block; width: 100%; max-height: 300px; object-fit: contain; }
+.chk { display: flex; gap: 10px; align-items: flex-start; font-size: .9rem; background: #FFF8E8; border: 1.5px solid #F0C36A; border-radius: 10px; padding: 11px 12px; }
+.chk input { width: 22px; height: 22px; margin: 1px 0 0; accent-color: var(--teal); flex: none; }
+.lin { position: relative; padding-left: 18px; display: grid; gap: 11px; }
+.lin::before { content: ""; position: absolute; left: 5px; top: 6px; bottom: 6px; width: 2px; background: var(--line); }
+.lin > div { position: relative; font-size: .86rem; overflow-wrap: anywhere; }
+.lin > div::before { content: ""; position: absolute; left: -18px; top: 5px; width: 12px; height: 12px; border-radius: 50%; background: var(--surface); border: 2px solid var(--teal); }
+.lin > div.fila::before { border-style: dashed; }
+.lin b.k { font-family: var(--mono); }
+.lin small { display: block; color: var(--muted); font-size: .76rem; }
+.lin a { color: var(--teal); font-weight: 700; }
+.resumo { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.resumo div { background: var(--field); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; text-align: center; }
+.resumo small { display: block; color: var(--muted); font-size: .7rem; font-weight: 600; text-transform: uppercase; }
+.resumo b { font: 700 1rem/1.3 var(--mono); }
+.links a { color: var(--teal); font-weight: 700; font-size: .9rem; }
+.bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; background: var(--surface); border-top: 1px solid var(--line); padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); }
+.bar .in { max-width: 640px; margin-inline: auto; display: grid; grid-template-columns: 1fr; gap: 10px; }
+.panel { position: fixed; inset: 0; z-index: 20; background: var(--bg); overflow-y: auto; padding-inline: 16px; padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
+.panel .ph { position: sticky; top: 0; z-index: 2; background: #2D4388; color: #fff; margin-inline: -16px; padding: calc(13px + env(safe-area-inset-top, 0px)) 16px 13px; }
+.panel .ph .in { max-width: 640px; margin-inline: auto; display: flex; align-items: center; gap: 10px; }
+.panel .ph h2 { margin: 0; font-size: 1.05rem; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.panel .ph .hbtn { font-size: .78rem; font-weight: 700; padding: 7px 12px; border-radius: 8px; border: 1.5px solid rgba(255,255,255,.7); background: transparent; color: #fff; }
+.panel .pb { max-width: 640px; margin-inline: auto; padding-block: 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.panel .acoes { position: fixed; left: 0; right: 0; bottom: 0; background: var(--surface); border-top: 1px solid var(--line); padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); z-index: 3; }
+.panel .acoes .in { max-width: 640px; margin-inline: auto; display: flex; gap: 10px; } .panel .acoes .btn { flex: 1; }
+#pk-busca { position: sticky; top: calc(60px + env(safe-area-inset-top, 0px)); z-index: 1; }
+.pk-lista { display: grid; gap: 6px; }
+.pk { width: 100%; text-align: left; min-height: 48px; padding: 9px 12px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--field); color: var(--ink); }
+.pk.on { border-color: var(--teal); background: var(--teal); color: var(--on-teal); }
+.aj details { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.aj summary { cursor: pointer; padding: 14px 16px; font-weight: 700; font-size: .95rem; list-style: none; display: flex; justify-content: space-between; gap: 10px; }
+.aj summary::-webkit-details-marker { display: none; }
+.aj summary::after { content: "+"; color: var(--teal); font-weight: 800; } .aj details[open] summary::after { content: "–"; }
+.aj .ct { padding: 0 16px 14px; display: grid; gap: 8px; font-size: .88rem; }
+.aj .ct p, .aj .ct li { margin: 0; } .aj .ct ul, .aj .ct ol { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+.aj .ct b { color: var(--teal); } .aj .so-config summary { border-left: 4px solid var(--teal); }
+.aj a { color: var(--teal); font-weight: 700; }
+.toast { position: fixed; left: 16px; right: 16px; top: calc(80px + env(safe-area-inset-top, 0px)); z-index: 60; max-width: 608px; margin-inline: auto; background: #2D4388; color: #fff; border-radius: 10px; padding: 12px 14px; font-size: .88rem; box-shadow: 0 6px 24px rgba(0,0,0,.25); }
+.foot { text-align: center; color: var(--muted); font-size: .75rem; padding: 6px 0; }
+</style>
+</head>
+<body>
+<div id="guarda" style="position:fixed;inset:0;z-index:70;background:var(--bg);display:grid;place-items:center;color:var(--muted);font-size:.9rem">Verificando acesso…</div>
+
+<header class="top">
+  <div class="in">
+    <img class="logo" src="logo-m3e.png" alt="Metro Cúbico Engenharia">
+    <div class="grow">
+      <h1>Controle KM Veículos</h1>
+      <p>Veículos<span class="sep" aria-hidden="true">·</span><span id="net" class="st" role="status">Online</span></p>
+    </div>
+    <button id="btn-ajuda" class="ico" type="button" aria-haspopup="dialog" aria-label="Ajuda" title="Ajuda">?</button>
+    <a id="btn-inicio" class="ico" href="index.html" aria-label="Início" title="Início"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg></a>
+  </div>
+</header>
+
+<main>
+  <div class="abas" role="tablist">
+    <button type="button" role="tab" data-aba="abertos" aria-selected="true">Em aberto</button>
+    <button type="button" role="tab" data-aba="fechados" aria-selected="false">Fechados</button>
+  </div>
+  <div id="sinc" class="sinc"><span id="sinc-txt">Carregando…</span><button id="btn-sinc" class="btn sm" type="button">Atualizar</button></div>
+  <div id="lista" class="lista"></div>
+  <p class="foot">Controle KM Veículos · Versão <span id="versao">1</span></p>
+</main>
+
+<div class="bar"><div class="in">
+  <button id="btn-novo" class="btn primary" type="button">Abrir relatório (retirada do carro)</button>
+</div></div>
+
+<!-- Abrir relatório -->
+<div id="panel-novo" class="panel" role="dialog" aria-modal="true" aria-labelledby="h-novo" hidden>
+  <div class="ph"><div class="in"><h2 id="h-novo">Abrir relatório</h2><button class="hbtn" type="button" data-fechar>Fechar</button></div></div>
+  <div class="pb">
+    <section class="card"><h2>Dados gerais</h2>
+      <div><span class="lbl">Usuário</span><button id="n-user" class="pick" type="button">—</button><div class="msg" data-for="n-user"></div></div>
+      <div><span class="lbl">Projeto</span><button id="n-proj" class="pick vazio" type="button">Selecione…</button><div class="msg" data-for="n-proj"></div></div>
+      <label><span class="lbl">Placa do carro <small>(ABC1D23 ou ABC-1234)</small></span><input id="n-placa" class="placa" type="text" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC1D23"></label>
+      <div class="msg" data-for="n-placa"></div>
+      <div><span class="lbl">Data <small>(registrada ao confirmar)</small></span><div id="n-quando" class="quando">—</div></div>
+    </section>
+    <section class="card"><h2>Quilometragem inicial</h2>
+      <label><span class="lbl">KM atual do hodômetro</span><input id="n-km" class="km" type="text" inputmode="numeric" maxlength="9" autocomplete="off" placeholder="Ex.: 45210"></label>
+      <div class="msg" data-for="n-km"></div>
+      <div class="calc"><div><small>KM anterior</small><b id="n-ant">—</b></div><div><small>Deslocamento</small><b id="n-desl">—</b></div></div>
+      <p class="hint" id="n-ant-hint">KM anterior: último KM registrado desta placa no app (para conferência). O deslocamento do relatório começa a contar a partir deste KM inicial.</p>
+    </section>
+    <section class="card"><h2>Localização</h2>
+      <div id="n-gps" class="gps">—</div>
+      <div class="row2"><button id="n-btn-gps" class="btn sm" type="button">Capturar de novo</button><button id="n-sem-gps" class="btn sm" type="button">Sem sinal de GPS</button></div>
+      <p class="hint">Registrada sozinha no local do preenchimento. Não pode ser digitada.</p>
+      <div class="msg" data-for="n-gps"></div>
+    </section>
+    <section class="card"><h2>Foto do hodômetro <small style="text-transform:none;letter-spacing:0;font-weight:400">(obrigatória)</small></h2>
+      <div id="n-foto"></div>
+      <button id="n-cam" class="btn" type="button">Tirar foto do hodômetro</button>
+      <div class="msg" data-for="n-foto"></div>
+    </section>
+  </div>
+  <div class="acoes"><div class="in"><button id="n-confirmar" class="btn primary" type="button">Abrir relatório</button></div></div>
+</div>
+
+<!-- Detalhe do relatório -->
+<div id="panel-det" class="panel" role="dialog" aria-modal="true" aria-labelledby="h-det" hidden>
+  <div class="ph"><div class="in"><h2 id="h-det">Relatório</h2><button class="hbtn" type="button" data-fechar>Fechar</button></div></div>
+  <div class="pb" id="d-corpo"></div>
+  <div class="acoes" id="d-acoes"><div class="in"><button id="d-fechar" class="btn danger" type="button">Fechar sem lançamento</button><button id="d-lancar" class="btn primary" type="button">Lançar KM</button></div></div>
+</div>
+
+<!-- Lançamento -->
+<div id="panel-lanc" class="panel" role="dialog" aria-modal="true" aria-labelledby="h-lanc" hidden>
+  <div class="ph"><div class="in"><h2 id="h-lanc">Lançar KM</h2><button class="hbtn" type="button" data-fechar>Fechar</button></div></div>
+  <div class="pb">
+    <section class="card"><h2>Relatório</h2><div id="l-info" class="hint"></div></section>
+    <section class="card"><h2>Quilometragem</h2>
+      <div><span class="lbl">Data <small>(registrada ao confirmar)</small></span><div id="l-quando" class="quando">—</div></div>
+      <label><span class="lbl">KM atual do hodômetro</span><input id="l-km" class="km" type="text" inputmode="numeric" maxlength="9" autocomplete="off"></label>
+      <div class="msg" data-for="l-km"></div>
+      <div class="calc"><div><small>KM anterior</small><b id="l-ant">—</b></div><div id="l-desl-box"><small>Deslocamento do período</small><b id="l-desl">—</b></div></div>
+    </section>
+    <section class="card"><h2>Localização</h2>
+      <div id="l-gps" class="gps">—</div>
+      <div class="row2"><button id="l-btn-gps" class="btn sm" type="button">Capturar de novo</button><button id="l-sem-gps" class="btn sm" type="button">Sem sinal de GPS</button></div>
+      <p class="hint">Registrada sozinha no local do preenchimento. Não pode ser digitada.</p>
+      <div class="msg" data-for="l-gps"></div>
+    </section>
+    <section class="card"><h2>Foto do hodômetro <small style="text-transform:none;letter-spacing:0;font-weight:400">(obrigatória)</small></h2>
+      <div id="l-foto"></div>
+      <button id="l-cam" class="btn" type="button">Tirar foto do hodômetro</button>
+      <div class="msg" data-for="l-foto"></div>
+    </section>
+    <section class="card"><h2>Devolução do carro</h2>
+      <label class="chk"><input id="l-fechar" type="checkbox"><span>Este é o último lançamento: <b>devolvi o carro</b> e quero <b>fechar o relatório</b>. Depois de fechado, não recebe novos lançamentos.</span></label>
+    </section>
+  </div>
+  <div class="acoes"><div class="in"><button id="l-confirmar" class="btn primary" type="button">Registrar lançamento</button></div></div>
+</div>
+
+<!-- Lista com pesquisa -->
+<div id="picker" class="panel" role="dialog" aria-modal="true" aria-labelledby="h-pk" hidden>
+  <div class="ph"><div class="in"><h2 id="h-pk">Selecione</h2><button class="hbtn" type="button" data-fechar>Fechar</button></div></div>
+  <div class="pb">
+    <input id="pk-busca" type="search" placeholder="Pesquisar" autocomplete="off" aria-label="Pesquisar na lista">
+    <div id="pk-lista" class="pk-lista"></div>
+  </div>
+</div>
+
+<!-- Ajuda -->
+<div id="panel-ajuda" class="panel" role="dialog" aria-modal="true" aria-labelledby="h-aj" hidden>
+  <div class="ph"><div class="in"><h2 id="h-aj">Ajuda · Controle KM</h2><button class="hbtn" type="button" data-fechar>Fechar</button></div></div>
+  <div class="pb aj">
+    <p class="hint" id="aj-nivel">Toque em um assunto para abrir.</p>
+    <details><summary>Como funciona</summary><div class="ct">
+      <p>Cada uso de um carro é um <b>relatório</b>. Ele é aberto na retirada do carro e fica <b>em aberto</b> até a devolução.</p>
+      <ol><li><b>Retirada:</b> toque em <b>Abrir relatório</b>, escolha o projeto, digite a placa e o KM do hodômetro e tire a foto do hodômetro.</li>
+      <li><b>Durante o uso:</b> abra o relatório e toque em <b>Lançar KM</b> para registrar o KM atual com nova foto. O deslocamento é calculado sozinho.</li>
+      <li><b>Devolução:</b> faça o último lançamento marcando <b>devolvi o carro e quero fechar o relatório</b>.</li></ol>
+      <p>Data, hora e localização são registradas sozinhas no momento do lançamento.</p>
+    </div></details>
+    <details><summary>Quem vê o quê</summary><div class="ct"><ul>
+      <li><b>Preenchimento:</b> abre relatórios só no seu nome e vê só os seus.</li>
+      <li><b>Revisão:</b> também abre relatórios em nome de outra pessoa.</li>
+      <li><b>Configuração:</b> vê todos os relatórios e pode fechar um relatório esquecido em aberto.</li>
+      <li>Uma placa só pode ter um relatório em aberto por vez.</li>
+    </ul></div></details>
+    <details><summary>Sem internet</summary><div class="ct"><p>Tudo fica guardado no aparelho e é enviado sozinho quando a internet voltar. A linha abaixo das abas mostra quantos registros aguardam envio. Não saia da conta antes do envio.</p></div></details>
+    <details><summary>Arquivos no Drive</summary><div class="ct"><p>Pasta <b>Controle KM Veículos</b>: a planilha com todos os lançamentos e uma pasta por colaborador com o PDF de cada relatório (atualizado a cada lançamento) e as fotos do hodômetro. O link do PDF aparece dentro do relatório.</p></div></details>
+    <details class="so-config" hidden><summary>Configuração</summary><div class="ct">
+      <p>Abra um relatório em aberto de outra pessoa e toque em <b>Fechar sem lançamento</b> para encerrar um relatório esquecido. O fechamento fica registrado com seu e-mail.</p>
+      <p id="aj-links"></p>
+    </div></details>
+  </div>
+</div>
+
+<input id="in-foto" type="file" accept="image/*" capture="environment" hidden>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script src="modulos.js"></script>
+<script src="acesso.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var URL_SERVIDOR = 'https://script.google.com/macros/s/AKfycbyIdnwmHeHO1Qx7dNNXernbNrh_ADPKYKC_CG8d6XqedUsE0YSRJVNjPnrXrewEojPyOw/exec';
+  var FOTO_MAX_PX = 1280, KM_DESLOC_MAX = 10000;
+  var RE_PLACA = /^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$/;
+  $('versao').textContent = (window.M3E && window.M3E.versao) || '1';
+
+  /* ---------- Utilidades ---------- */
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function limpa(t) { return String(t == null ? '' : t).replace(/\s+/g, ' ').trim(); }
+  function normaliza(t) { return limpa(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
+  function p2(n) { return String(n).padStart(2, '0'); }
+  function dataHora(ms) { var d = new Date(ms); return p2(d.getDate()) + '/' + p2(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes()); }
+  function hhmm(ms) { var d = new Date(ms); return p2(d.getHours()) + ':' + p2(d.getMinutes()); }
+  function km(n) { return n == null ? '—' : Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 0 }); }
+  function placaLimpa(v) { return String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+  function placaTxt(p) { return /^[A-Z]{3}[0-9]{4}$/.test(p) ? p.slice(0, 3) + '-' + p.slice(3) : p; }
+  function linkMaps(lat, lon) { return 'https://www.google.com/maps/search/?api=1&query=' + Number(lat).toFixed(7) + ',' + Number(lon).toFixed(7); }
+  function numKm(v) { var s = String(v || '').replace(/\D/g, ''); return s ? Number(s) : null; }
+  function novoId() {
+    var d = new Date(), a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', s = '';
+    var r = new Uint8Array(3); (window.crypto || {}).getRandomValues ? crypto.getRandomValues(r) : r.forEach(function (_, i) { r[i] = Math.random() * 256; });
+    r.forEach(function (x) { s += a[x % a.length]; });
+    return 'KM-' + d.getFullYear() + p2(d.getMonth() + 1) + p2(d.getDate()) + '-' + p2(d.getHours()) + p2(d.getMinutes()) + '-' + s;
+  }
+  function novoOp() { return 'op' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+  var tToast = null;
+  function aviso(t, ms) { var el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(tToast); tToast = setTimeout(function () { el.hidden = true; }, ms || 3500); }
+  function erroCampo(id, t) { var m = document.querySelector('.msg[data-for="' + id + '"]'); if (m) m.textContent = t || ''; var el = $(id); if (el && el.classList) el.classList.toggle('err', !!t); }
+  function limparErros(painel) { $(painel).querySelectorAll('.msg').forEach(function (m) { m.textContent = ''; }); $(painel).querySelectorAll('.err').forEach(function (e) { e.classList.remove('err'); }); }
+
+  /* ---------- Armazenamento local (IndexedDB) ---------- */
+  var idb = null;
+  function abrirDB() {
+    return new Promise(function (ok) {
+      try {
+        var rq = indexedDB.open('m3e-km', 1);
+        rq.onupgradeneeded = function () { rq.result.createObjectStore('kv'); };
+        rq.onsuccess = function () { idb = rq.result; ok(); };
+        rq.onerror = function () { ok(); };
+      } catch (e) { ok(); }
+    });
+  }
+  function dbGet(k) {
+    return new Promise(function (ok) {
+      if (!idb) return ok(null);
+      try { var rq = idb.transaction('kv').objectStore('kv').get(k); rq.onsuccess = function () { ok(rq.result || null); }; rq.onerror = function () { ok(null); }; } catch (e) { ok(null); }
+    });
+  }
+  function dbSet(k, v) {
+    return new Promise(function (ok) {
+      if (!idb) return ok(false);
+      try { var tx = idb.transaction('kv', 'readwrite'); tx.objectStore('kv').put(v, k); tx.oncomplete = function () { ok(true); }; tx.onerror = tx.onabort = function () { ok(false); }; } catch (e) { ok(false); }
+    });
+  }
+  function dbDel(k) {
+    return new Promise(function (ok) {
+      if (!idb) return ok(false);
+      try { var tx = idb.transaction('kv', 'readwrite'); tx.objectStore('kv').delete(k); tx.oncomplete = function () { ok(true); }; tx.onerror = tx.onabort = function () { ok(false); }; } catch (e) { ok(false); }
+    });
+  }
+
+  /* ---------- Estado ---------- */
+  // snap: última resposta do servidor. fila: registros feitos no aparelho e ainda não enviados (em ordem).
+  // A foto de cada registro fica à parte no banco ('b:' + opId), para a fila continuar leve.
+  var SNAP_VAZIO = function () { return { relatorios: [], emUso: {}, ultimos: {}, listas: { projetos: [], colaboradores: [] }, agora: 0, links: null, uid: '' }; };
+  var snap = SNAP_VAZIO(), fila = [];
+  var usuario = null, perfil = null, podeConfigurar = false, podeTerceiros = false, aba = 'abertos';
+  function meuUid() { return (usuario && usuario.uid) || ''; }
+  function meuNome() { return limpa((perfil && perfil.nome) || (usuario && usuario.displayName) || ''); }
+  function opMinha(o) { return !o.uid || o.uid === meuUid(); }
+  var gravando = Promise.resolve();
+  function salvarFila() { gravando = gravando.then(function () { return dbSet('fila', fila); }); return gravando; }
+  function enfileirar(op, foto) {
+    op.uid = meuUid(); op.criadoEm = Date.now();
+    return (foto ? dbSet('b:' + op.opId, foto) : Promise.resolve(true)).then(function (ok) {
+      if (!ok) return false;
+      fila.push(op);
+      return salvarFila().then(function (ok2) {
+        if (ok2) return true;
+        fila.splice(fila.indexOf(op), 1);
+        return dbDel('b:' + op.opId).then(function () { return false; });
+      });
+    });
+  }
+
+  // Relatórios como aparecem na tela: os do servidor com os registros ainda na fila aplicados por cima.
+  function visiveis() {
+    var mapa = {}, ordem = [];
+    snap.relatorios.forEach(function (r) { var c = JSON.parse(JSON.stringify(r)); mapa[c.id] = c; ordem.push(c.id); });
+    fila.filter(opMinha).forEach(function (o) {
+      var r = mapa[o.id];
+      if (o.tipo === 'abrir') {
+        if (r) return;   // já chegou ao servidor
+        r = mapa[o.id] = { id: o.id, status: 'aberto', colaborador: o.colaborador, colabUid: o.colabUid, projeto: o.projeto, placa: o.placa, em: o.em, entradas: [], pdf: null, local: true };
+        ordem.unshift(o.id);
+        r.entradas.push({ n: 1, tipo: 'abertura', em: o.em, km: o.km, ant: null, desl: null, lat: o.lat, lon: o.lon, prec: o.prec, fila: true });
+      } else if (o.tipo === 'lancar') {
+        if (!r || r.entradas.some(function (e) { return e.op === o.opId; })) return;
+        var u = r.entradas[r.entradas.length - 1];
+        r.entradas.push({ n: r.entradas.length + 1, op: o.opId, tipo: o.fechar ? 'devolucao' : 'lancamento', em: o.em, km: o.km, ant: u ? u.km : null, desl: u ? o.km - u.km : null, lat: o.lat, lon: o.lon, prec: o.prec, fila: true });
+        if (o.fechar && r.status === 'aberto') { r.status = 'fechado'; r.fechado = { em: o.em, motivo: 'devolucao' }; }
+      } else if (o.tipo === 'fechar') {
+        if (r && r.status === 'aberto') { r.status = 'fechado'; r.fechado = { em: o.em, motivo: 'sem lançamento' }; }
+      }
+      if (r) { r.pend = (r.pend || 0) + 1; if (o.erro) r.erro = o.erro; }
+    });
+    return ordem.map(function (id) {
+      var r = mapa[id], f = r.entradas[0], u = r.entradas[r.entradas.length - 1];
+      r.kmAtual = u ? u.km : null; r.total = f && u ? u.km - f.km : 0;
+      return r;
+    });
+  }
+  function relVisivel(id) { return visiveis().filter(function (r) { return r.id === id; })[0]; }
+  // Último KM conhecido da placa (servidor + fila), para mostrar como KM anterior na abertura.
+  function ultimoDaPlaca(placa) {
+    var m = snap.ultimos && snap.ultimos[placa] ? { km: snap.ultimos[placa].km, em: snap.ultimos[placa].em } : null;
+    visiveis().forEach(function (r) {
+      if (r.placa !== placa) return;
+      var u = r.entradas[r.entradas.length - 1];
+      if (u && (!m || u.em > m.em)) m = { km: u.km, em: u.em };
+    });
+    return m;
+  }
+  function placaEmUso(placa) {
+    var meu = visiveis().filter(function (r) { return r.placa === placa && r.status === 'aberto'; })[0];
+    if (meu) return meu.colaborador + ' (' + meu.id + ')';
+    var s = snap.emUso && snap.emUso[placa];
+    if (s && !visiveis().some(function (r) { return r.id === s.id && r.status !== 'aberto'; })) return s.com;
+    return '';
+  }
+
+  /* ---------- Lista principal ---------- */
+  function tagDe(r) {
+    if (r.erro) return '<span class="tag erro">Erro no envio</span>';
+    if (r.pend) return '<span class="tag fila">Aguardando envio</span>';
+    return r.status === 'aberto' ? '<span class="tag aberto">Em aberto</span>' : '<span class="tag fechado">Fechado</span>';
+  }
+  function podeLancar(r) { return r.status === 'aberto' && !r.erro; }
+  function render() {
+    var lista = visiveis().filter(function (r) { return aba === 'abertos' ? r.status === 'aberto' : r.status !== 'aberto'; });
+    var box = $('lista');
+    if (!lista.length) {
+      box.innerHTML = '<div class="vazio-box">' + (aba === 'abertos' ? 'Nenhum relatório em aberto.<br>Ao pegar um carro, toque em <b>Abrir relatório</b>.' : 'Nenhum relatório fechado nos últimos 60 dias.') + '</div>';
+    } else {
+      box.innerHTML = lista.map(function (r) {
+        var u = r.entradas[r.entradas.length - 1];
+        return '<div class="rel"><button class="abre" type="button" data-id="' + esc(r.id) + '">' +
+          '<div class="h"><b>' + esc(placaTxt(r.placa)) + '</b>' + tagDe(r) + '</div>' +
+          '<div class="m">' + esc(r.colaborador) + ' · ' + esc(r.projeto) + '</div>' +
+          '<div class="kms"><span>Inicial <b>' + km(r.entradas[0] && r.entradas[0].km) + '</b></span><span>' + (r.status === 'aberto' ? 'Atual' : 'Final') + ' <b>' + km(r.kmAtual) + '</b></span><span>Rodado <b>' + km(r.total) + ' km</b></span></div>' +
+          '<div class="m">' + (u ? 'Último registro: ' + dataHora(u.em) : '') + ' · ' + r.entradas.length + (r.entradas.length === 1 ? ' registro' : ' registros') + '</div>' +
+          (r.erro ? '<div class="e">' + esc(r.erro) + '</div>' : '') +
+          '</button>' + (podeLancar(r) ? '<button class="lanc" type="button" data-lancar="' + esc(r.id) + '">Lançar KM ›</button>' : '') + '</div>';
+      }).join('');
+    }
+    statusSinc();
+  }
+  $('lista').addEventListener('click', function (e) {
+    var l = e.target.closest('[data-lancar]'); if (l) { abrirLancamento(l.dataset.lancar); return; }
+    var b = e.target.closest('[data-id]'); if (b) abrirDetalhe(b.dataset.id);
+  });
+  document.querySelectorAll('.abas button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      aba = b.dataset.aba;
+      document.querySelectorAll('.abas button').forEach(function (x) { x.setAttribute('aria-selected', String(x === b)); });
+      render();
+    });
+  });
+
+  /* ---------- Painéis (com o botão Voltar do aparelho) ---------- */
+  var pilha = [], aoFechar = {};
+  function abrirSheet(id) {
+    if (pilha.indexOf(id) >= 0) return;
+    pilha.push(id);
+    var el = $(id); el.style.zIndex = 20 + pilha.length; el.hidden = false; el.scrollTop = 0;
+    document.body.style.overflow = 'hidden';
+    try { history.pushState({ sheet: id, d: pilha.length }, ''); } catch (e) {}
+  }
+  function ocultarTopo() {
+    var id = pilha.pop(); if (!id) return;
+    $(id).hidden = true;
+    if (aoFechar[id]) { try { aoFechar[id](); } catch (e) {} }
+    if (!pilha.length) document.body.style.overflow = '';
+  }
+  function fecharSheet() { if (history.state && history.state.sheet) history.back(); else ocultarTopo(); }
+  window.addEventListener('popstate', function () { var d = (history.state && history.state.d) || 0; while (pilha.length > d) ocultarTopo(); });
+  if (history.state && history.state.d) history.go(-history.state.d);   // recarregou com painel aberto
+  document.querySelectorAll('[data-fechar]').forEach(function (b) { b.addEventListener('click', fecharSheet); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && pilha.length) fecharSheet(); });
+  function veioDoInicio() {
+    try { var r = new URL(document.referrer), base = new URL('./', location.href); return r.origin === location.origin && (r.pathname === base.pathname || r.pathname === base.pathname + 'index.html'); } catch (e) { return false; }
+  }
+  $('btn-inicio').addEventListener('click', function (e) {
+    e.preventDefault();
+    if (veioDoInicio() && history.length > 1) history.go(-(1 + pilha.length)); else location.replace('index.html');
+  });
+  $('btn-ajuda').addEventListener('click', function () { abrirSheet('panel-ajuda'); });
+
+  /* ---------- Lista com pesquisa ---------- */
+  var pk = null;
+  function abrirLista(titulo, itens, atual, onOk) {
+    pk = { itens: itens, atual: atual, onOk: onOk };
+    $('h-pk').textContent = titulo; $('pk-busca').value = '';
+    desenharLista(); abrirSheet('picker');
+    if (itens.length > 8) setTimeout(function () { $('pk-busca').focus(); }, 80);
+  }
+  function desenharLista() {
+    var q = normaliza($('pk-busca').value);
+    var its = pk.itens.filter(function (t) { return !q || normaliza(t).indexOf(q) >= 0; });
+    $('pk-lista').innerHTML = its.length ? its.map(function (t) { return '<button class="pk' + (t === pk.atual ? ' on' : '') + '" type="button" data-v="' + esc(t) + '">' + esc(t) + '</button>'; }).join('')
+      : '<div class="vazio-box">Nada encontrado' + (snap.agora ? '' : '. Conecte-se e toque em Atualizar para carregar as listas') + '.</div>';
+  }
+  $('pk-busca').addEventListener('input', desenharLista);
+  $('pk-lista').addEventListener('click', function (e) { var b = e.target.closest('.pk'); if (!b) return; var f = pk.onOk; fecharSheet(); f(b.dataset.v); });
+
+  /* ---------- GPS (captura sozinha ao abrir o formulário) ---------- */
+  function Gps(saida, btn, semBtn) {
+    var g = { pos: null, sem: false, watch: null, timer: null };
+    function mostrar(txt) {
+      if (txt) { $(saida).textContent = txt; return; }
+      if (g.pos) {
+        $(saida).innerHTML = 'Lat <b>' + g.pos.lat.toFixed(6) + '</b> · Lon <b>' + g.pos.lon.toFixed(6) + '</b><br>Precisão <b class="' + (g.pos.acc <= 30 ? 'ok-txt' : 'no-txt') + '">±' + Math.round(g.pos.acc) + ' m</b> · ' + hhmm(g.pos.t) +
+          ' · <a href="' + linkMaps(g.pos.lat, g.pos.lon) + '" target="_blank" rel="noopener">ver no mapa ↗</a>';
+      } else if (g.sem) $(saida).textContent = 'Será registrado sem localização (sem sinal de GPS).';
+      else $(saida).textContent = 'Buscando localização…';
+    }
+    function parar() { if (g.watch != null) navigator.geolocation.clearWatch(g.watch); g.watch = null; clearTimeout(g.timer); }
+    g.iniciar = function () {
+      parar(); g.sem = false;
+      if (!('geolocation' in navigator)) { mostrar('Este aparelho não oferece localização. Toque em Sem sinal de GPS.'); return; }
+      mostrar();
+      g.watch = navigator.geolocation.watchPosition(function (p) {
+        if (!g.pos || p.coords.accuracy <= g.pos.acc || Date.now() - g.pos.t > 60000) {
+          g.pos = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy, t: p.timestamp }; g.sem = false; mostrar(); erroCampo(saida, '');
+        }
+        if (p.coords.accuracy <= 10) parar();
+      }, function (e) {
+        parar();
+        if (!g.pos) mostrar(e.code === 1 ? 'Permissão de localização negada. Libere nas configurações do navegador ou toque em Sem sinal de GPS.' : 'Não foi possível obter a localização. Tente em local aberto ou toque em Sem sinal de GPS.');
+      }, { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 });
+      g.timer = setTimeout(function () { if (g.watch != null) { parar(); mostrar(); } }, 20000);
+    };
+    g.zerar = function () { parar(); g.pos = null; g.sem = false; };
+    g.parar = parar;
+    g.dados = function () { return g.pos ? { lat: g.pos.lat, lon: g.pos.lon, prec: Math.round(g.pos.acc) } : (g.sem ? { semGps: true } : null); };
+    $(btn).addEventListener('click', function () { g.pos = null; g.iniciar(); });
+    $(semBtn).addEventListener('click', function () { parar(); g.pos = null; g.sem = true; mostrar(); erroCampo(saida, ''); });
+    return g;
+  }
+  var gpsN = Gps('n-gps', 'n-btn-gps', 'n-sem-gps'), gpsL = Gps('l-gps', 'l-btn-gps', 'l-sem-gps');
+
+  /* ---------- Foto do hodômetro ---------- */
+  function comprimir(file) {
+    return new Promise(function (ok, fail) {
+      var url = URL.createObjectURL(file), im = new Image();
+      im.onload = function () {
+        var w = im.naturalWidth, h = im.naturalHeight, s = Math.min(1, FOTO_MAX_PX / Math.max(w, h));
+        var cv = document.createElement('canvas'); cv.width = Math.round(w * s); cv.height = Math.round(h * s);
+        var cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(im, 0, 0, cv.width, cv.height);
+        URL.revokeObjectURL(url); ok(cv.toDataURL('image/jpeg', 0.72));
+      };
+      im.onerror = function (e) { URL.revokeObjectURL(url); fail(e); };
+      im.src = url;
+    });
+  }
+  var alvoFoto = null;
+  function tirarFoto(alvo) { alvoFoto = alvo; $('in-foto').click(); }
+  $('in-foto').addEventListener('change', function (e) {
+    var f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
+    comprimir(f).then(function (src) {
+      var form = alvoFoto === 'n' ? nova : lanc; if (!form) return;
+      form.foto = src;
+      $(alvoFoto + '-foto').innerHTML = '<div class="foto-box"><img src="' + src + '" alt="Foto do hodômetro"></div>';
+      $(alvoFoto + '-cam').textContent = 'Tirar outra foto';
+      erroCampo(alvoFoto + '-foto', '');
+    }, function () { aviso('Não foi possível ler a foto. Tente de novo.'); });
+  });
+  $('n-cam').addEventListener('click', function () { tirarFoto('n'); });
+  $('l-cam').addEventListener('click', function () { tirarFoto('l'); });
+
+  var relogio = null;
+  function relogioAo(id) { clearInterval(relogio); var f = function () { $(id).textContent = dataHora(Date.now()); }; f(); relogio = setInterval(f, 15000); }
+
+  /* ---------- Abrir relatório ---------- */
+  var nova = null;
+  aoFechar['panel-novo'] = function () { clearInterval(relogio); gpsN.parar(); };
+  function desenharNovo() {
+    $('n-user').textContent = nova.colaborador || 'Selecione…';
+    $('n-user').classList.toggle('vazio', !nova.colaborador);
+    $('n-user').classList.toggle('fixo', !podeTerceiros);
+    $('n-proj').textContent = nova.projeto || 'Selecione…'; $('n-proj').classList.toggle('vazio', !nova.projeto);
+    var p = placaLimpa($('n-placa').value), ult = RE_PLACA.test(p) ? ultimoDaPlaca(p) : null, k = numKm($('n-km').value);
+    $('n-ant').textContent = ult ? km(ult.km) : '—';
+    var dv = ult && k != null ? k - ult.km : null;
+    $('n-desl').textContent = dv == null ? '—' : km(dv) + ' km';
+    $('n-desl').parentNode.classList.toggle('neg', dv != null && dv < 0);
+  }
+  $('btn-novo').addEventListener('click', function () {
+    nova = { colaborador: meuNome(), projeto: '', foto: '' };
+    $('n-placa').value = ''; $('n-km').value = ''; $('n-foto').innerHTML = ''; $('n-cam').textContent = 'Tirar foto do hodômetro';
+    limparErros('panel-novo'); desenharNovo(); relogioAo('n-quando');
+    abrirSheet('panel-novo'); gpsN.zerar(); gpsN.iniciar();
+  });
+  $('n-user').addEventListener('click', function () {
+    if (!podeTerceiros) return;
+    var nomes = (snap.listas.colaboradores || []).slice();
+    if (meuNome() && nomes.indexOf(meuNome()) < 0) nomes.unshift(meuNome());
+    abrirLista('Usuário', nomes, nova.colaborador, function (v) { nova.colaborador = v; erroCampo('n-user', ''); desenharNovo(); });
+  });
+  $('n-proj').addEventListener('click', function () {
+    abrirLista('Projeto', snap.listas.projetos || [], nova.projeto, function (v) { nova.projeto = v; erroCampo('n-proj', ''); desenharNovo(); });
+  });
+  $('n-placa').addEventListener('input', function () { erroCampo('n-placa', ''); desenharNovo(); });
+  $('n-placa').addEventListener('blur', function () { var p = placaLimpa(this.value); if (RE_PLACA.test(p)) this.value = placaTxt(p); });
+  $('n-km').addEventListener('input', function () { var c = this.value.replace(/\D/g, ''); if (c !== this.value) this.value = c; erroCampo('n-km', ''); desenharNovo(); });
+  $('n-confirmar').addEventListener('click', function () {
+    limparErros('panel-novo');
+    var p = placaLimpa($('n-placa').value), k = numKm($('n-km').value), loc = gpsN.dados(), erros = 0;
+    if (!nova.colaborador) { erroCampo('n-user', 'Selecione o usuário.'); erros++; }
+    if (!nova.projeto) { erroCampo('n-proj', 'Selecione o projeto.'); erros++; }
+    if (!RE_PLACA.test(p)) { erroCampo('n-placa', 'Placa inválida. Use ABC1D23 (Mercosul) ou ABC-1234.'); erros++; }
+    else { var uso = placaEmUso(p); if (uso) { erroCampo('n-placa', 'Esta placa já tem um relatório em aberto (' + uso + '). Feche aquele antes.'); erros++; } }
+    if (k == null) { erroCampo('n-km', 'Informe o KM do hodômetro.'); erros++; }
+    if (!loc) { erroCampo('n-gps', 'Aguarde a localização ou toque em Sem sinal de GPS.'); erros++; }
+    if (!nova.foto) { erroCampo('n-foto', 'Tire a foto do hodômetro.'); erros++; }
+    if (erros) { aviso('Confira os campos marcados.'); return; }
+    var ult = ultimoDaPlaca(p);
+    if (ult && k < ult.km && !confirm('O KM informado (' + km(k) + ') é menor que o último KM registrado desta placa (' + km(ult.km) + '). Confirmar mesmo assim?')) return;
+    gpsN.parar();
+    var op = Object.assign({ opId: novoOp(), tipo: 'abrir', id: novoId(), colaborador: nova.colaborador, colabUid: nova.colaborador === meuNome() ? meuUid() : '', projeto: nova.projeto, placa: p, km: k, em: Date.now() }, loc);
+    $('n-confirmar').disabled = true;
+    enfileirar(op, nova.foto).then(function (ok) {
+      $('n-confirmar').disabled = false;
+      if (!ok) { aviso('O aparelho não conseguiu guardar o registro (memória cheia?). Tente de novo.', 6000); return; }
+      nova = null; fecharSheet(); aba = 'abertos';
+      document.querySelectorAll('.abas button').forEach(function (x) { x.setAttribute('aria-selected', String(x.dataset.aba === 'abertos')); });
+      render(); aviso(navigator.onLine ? 'Relatório aberto. Enviando…' : 'Relatório aberto e guardado no aparelho. Será enviado quando houver internet.', 4500);
+      sincronizar();
+    });
+  });
+
+  /* ---------- Detalhe ---------- */
+  var detId = '';
+  function abrirDetalhe(id) { detId = id; desenharDetalhe(); abrirSheet('panel-det'); }
+  function desenharDetalhe() {
+    var r = relVisivel(detId);
+    if (!r) { if (pilha.indexOf('panel-det') >= 0) fecharSheet(); return; }
+    $('h-det').textContent = placaTxt(r.placa) + ' · ' + (r.status === 'aberto' ? 'Em aberto' : 'Fechado');
+    var h = '<section class="card"><h2>Relatório ' + esc(r.id) + '</h2>' +
+      '<div class="m">' + tagDe(r) + '</div>' +
+      '<div><b>' + esc(r.colaborador) + '</b><br><span class="hint">' + esc(r.projeto) + '</span></div>' +
+      '<div class="resumo"><div><small>Inicial</small><b>' + km(r.entradas[0] && r.entradas[0].km) + '</b></div><div><small>' + (r.status === 'aberto' ? 'Atual' : 'Final') + '</small><b>' + km(r.kmAtual) + '</b></div><div><small>Rodado</small><b>' + km(r.total) + '</b></div></div>' +
+      (r.fechado ? '<p class="hint">Fechado em ' + dataHora(r.fechado.em) + (r.fechado.motivo === 'sem lançamento' ? ' sem lançamento final' + (r.fechado.por ? ' por ' + esc(r.fechado.por) : '') : ' na devolução') + '.</p>' : '') +
+      (r.erro ? '<p class="e" style="color:var(--danger);font-weight:600;margin:0">' + esc(r.erro) + '</p><button class="btn sm danger" type="button" id="d-descartar">Excluir os registros com erro deste aparelho</button>' : '') +
+      (r.pdf ? '<div class="links"><a href="' + esc(r.pdf.url) + '" target="_blank" rel="noopener">Abrir o PDF do relatório ↗</a>' + (r.pdfPendente ? ' <span class="hint">(atualização pendente)</span>' : '') + '</div>' : (r.local ? '<p class="hint">O PDF é gerado quando o relatório chegar ao servidor.</p>' : '')) +
+      '</section>';
+    h += '<section class="card"><h2>Registros</h2><div class="lin">' + r.entradas.slice().reverse().map(function (e) {
+      var tipo = e.tipo === 'abertura' ? 'Abertura (retirada)' : e.tipo === 'devolucao' ? 'Devolução' : 'Lançamento';
+      return '<div class="' + (e.fila ? 'fila' : '') + '"><b>' + tipo + '</b> · ' + dataHora(e.em) + (e.fila ? ' <span class="tag fila">no aparelho</span>' : '') +
+        '<small>KM <b class="k">' + km(e.km) + '</b>' + (e.ant != null ? ' · anterior ' + km(e.ant) + ' · deslocamento <b class="k">' + km(e.desl) + ' km</b>' : '') + '</small>' +
+        '<small>' + (e.lat != null ? '<a href="' + linkMaps(e.lat, e.lon) + '" target="_blank" rel="noopener">Localização ↗</a>' + (e.prec ? ' ±' + Math.round(e.prec) + ' m' : '') : 'Sem localização') +
+        (e.foto && e.foto.url ? ' · <a href="' + esc(e.foto.url) + '" target="_blank" rel="noopener">Foto do hodômetro ↗</a>' : '') + (e.por ? ' · ' + esc(e.por) : '') + '</small></div>';
+    }).join('') + '</div></section>';
+    $('d-corpo').innerHTML = h;
+    var b = $('d-descartar'); if (b) b.addEventListener('click', function () { descartarErros(r.id); });
+    var aberto = r.status === 'aberto' && !r.erro;
+    $('d-lancar').hidden = !aberto;
+    $('d-fechar').hidden = !(aberto && podeConfigurar && !r.local);
+    $('d-acoes').hidden = $('d-lancar').hidden && $('d-fechar').hidden;
+  }
+  $('d-lancar').addEventListener('click', function () { abrirLancamento(detId); });
+  $('d-fechar').addEventListener('click', function () {
+    var r = relVisivel(detId); if (!r) return;
+    if (!confirm('Fechar o relatório da placa ' + placaTxt(r.placa) + ' (' + r.colaborador + ') sem um lançamento final?\n\nO KM final fica ' + km(r.kmAtual) + ' e o relatório não recebe mais lançamentos.')) return;
+    enfileirar({ opId: novoOp(), tipo: 'fechar', id: r.id, em: Date.now() }).then(function (ok) {
+      if (!ok) { aviso('O aparelho não conseguiu guardar. Tente de novo.'); return; }
+      desenharDetalhe(); render(); sincronizar();
+    });
+  });
+  // Registro recusado pelo servidor (ex.: placa já em uso): sai do aparelho junto com os registros seguintes do mesmo relatório.
+  function descartarErros(id) {
+    var dele = fila.filter(function (o) { return o.id === id && opMinha(o); });
+    var i0 = dele.findIndex(function (o) { return o.erro; }); if (i0 < 0) return;
+    var tirar = dele.slice(i0);
+    if (!confirm('Excluir ' + (tirar.length === 1 ? 'o registro com erro' : 'os ' + tirar.length + ' registros (com erro e seguintes)') + ' deste relatório? Eles não foram enviados e serão perdidos.')) return;
+    tirar.forEach(function (o) { fila.splice(fila.indexOf(o), 1); dbDel('b:' + o.opId); });
+    salvarFila().then(function () { render(); desenharDetalhe(); });
+  }
+
+  /* ---------- Lançamento ---------- */
+  var lanc = null;
+  aoFechar['panel-lanc'] = function () { clearInterval(relogio); gpsL.parar(); };
+  function desenharLanc() {
+    var r = relVisivel(lanc.id), u = r.entradas[r.entradas.length - 1], k = numKm($('l-km').value);
+    lanc.ant = u ? u.km : null;
+    $('l-info').innerHTML = '<b style="font-family:var(--mono)">' + esc(placaTxt(r.placa)) + '</b> · ' + esc(r.colaborador) + '<br>' + esc(r.projeto);
+    $('l-ant').textContent = km(lanc.ant);
+    var dv = k != null && lanc.ant != null ? k - lanc.ant : null;
+    $('l-desl').textContent = dv == null ? '—' : km(dv) + ' km';
+    $('l-desl-box').classList.toggle('neg', dv != null && dv < 0);
+    $('l-confirmar').textContent = $('l-fechar').checked ? 'Registrar e fechar relatório' : 'Registrar lançamento';
+  }
+  function abrirLancamento(id) {
+    var r = relVisivel(id); if (!r || !podeLancar(r)) return;
+    lanc = { id: id, foto: '' };
+    $('l-km').value = ''; $('l-fechar').checked = false; $('l-foto').innerHTML = ''; $('l-cam').textContent = 'Tirar foto do hodômetro';
+    limparErros('panel-lanc'); desenharLanc(); relogioAo('l-quando');
+    abrirSheet('panel-lanc'); gpsL.zerar(); gpsL.iniciar();
+  }
+  $('l-km').addEventListener('input', function () { var c = this.value.replace(/\D/g, ''); if (c !== this.value) this.value = c; erroCampo('l-km', ''); desenharLanc(); });
+  $('l-fechar').addEventListener('change', desenharLanc);
+  $('l-confirmar').addEventListener('click', function () {
+    limparErros('panel-lanc');
+    var k = numKm($('l-km').value), loc = gpsL.dados(), erros = 0;
+    if (k == null) { erroCampo('l-km', 'Informe o KM do hodômetro.'); erros++; }
+    else if (lanc.ant != null && k < lanc.ant) { erroCampo('l-km', 'O KM atual não pode ser menor que o anterior (' + km(lanc.ant) + ').'); erros++; }
+    else if (lanc.ant != null && k - lanc.ant > KM_DESLOC_MAX) { erroCampo('l-km', 'Deslocamento acima de ' + km(KM_DESLOC_MAX) + ' km. Confira o KM digitado.'); erros++; }
+    if (!loc) { erroCampo('l-gps', 'Aguarde a localização ou toque em Sem sinal de GPS.'); erros++; }
+    if (!lanc.foto) { erroCampo('l-foto', 'Tire a foto do hodômetro.'); erros++; }
+    if (erros) { aviso('Confira os campos marcados.'); return; }
+    var fechar = $('l-fechar').checked;
+    if (fechar && !confirm('Registrar o KM ' + km(k) + ' e FECHAR o relatório? Depois de fechado ele não recebe novos lançamentos.')) return;
+    gpsL.parar();
+    var op = Object.assign({ opId: novoOp(), tipo: 'lancar', id: lanc.id, km: k, em: Date.now(), fechar: fechar }, loc);
+    $('l-confirmar').disabled = true;
+    enfileirar(op, lanc.foto).then(function (ok) {
+      $('l-confirmar').disabled = false;
+      if (!ok) { aviso('O aparelho não conseguiu guardar o registro (memória cheia?). Tente de novo.', 6000); return; }
+      lanc = null; fecharSheet(); render();
+      if (pilha.indexOf('panel-det') >= 0) desenharDetalhe();
+      aviso((fechar ? 'Relatório fechado. ' : 'Lançamento registrado. ') + (navigator.onLine ? 'Enviando…' : 'Será enviado quando houver internet.'), 4500);
+      sincronizar();
+    });
+  });
+
+  /* ---------- Comunicação com o servidor (Apps Script) ---------- */
+  function erroRede(m) { var e = new Error(m); e.rede = true; return e; }
+  function chamar(dados, limiteMs) {
+    if (!navigator.onLine) return Promise.reject(erroRede('sem internet'));
+    var u = window.M3E.auth && window.M3E.auth.currentUser;
+    if (!u) return Promise.reject(erroRede('login ainda não confirmado'));
+    var ctl = window.AbortController ? new AbortController() : null, tempo = null;
+    return u.getIdToken().then(function (tok) {
+      dados.token = tok;
+      if (ctl) tempo = setTimeout(function () { ctl.abort(); }, limiteMs || 180000);
+      return fetch(URL_SERVIDOR, { method: 'POST', body: JSON.stringify(dados), redirect: 'follow', signal: ctl ? ctl.signal : undefined });
+    }, function () { throw erroRede('login expirado'); }).then(function (r) {
+      clearTimeout(tempo);
+      return r.text().then(function (t) { try { return JSON.parse(t); } catch (e) { throw erroRede('resposta inesperada do Google (HTTP ' + r.status + ')'); } });
+    }, function (e) { clearTimeout(tempo); if (e && e.rede) throw e; throw erroRede(e && e.name === 'AbortError' ? 'o Google demorou demais' : 'sem conexão com o Google'); })
+      .then(function (j) {
+        if (j && j.ok) return j;
+        var e = new Error((j && j.erro) || 'resposta inválida'); e.dados = j || {};
+        if (j && j.transitorio === true) e.rede = true;
+        else if (j && j.transitorio === false) e.rede = false;
+        else if (/ocupado|login|sem acesso/i.test(e.message)) e.rede = true;
+        throw e;
+      });
+  }
+  function guardarRel(rel) {
+    if (!rel || !rel.id) return;
+    var i = snap.relatorios.findIndex(function (r) { return r.id === rel.id; });
+    if (i >= 0) snap.relatorios[i] = rel; else snap.relatorios.unshift(rel);
+    if (!snap.uid) snap.uid = meuUid();
+    dbSet('snap', snap);
+  }
+  function passo(op) {
+    return dbGet('b:' + op.opId).then(function (foto) {
+      var b64 = foto ? String(foto).split(',')[1] : '';
+      var gps = { lat: op.lat, lon: op.lon, prec: op.prec, semGps: op.semGps === true };
+      var d;
+      if (op.tipo === 'abrir') {
+        if (!b64) throw new Error('A foto deste registro se perdeu no aparelho. Exclua o registro e abra o relatório de novo.');
+        d = { acao: 'km_abrir', r: Object.assign({ id: op.id, op: op.opId, colaborador: op.colaborador, projeto: op.projeto, placa: op.placa, km: op.km, em: op.em, foto: b64 }, gps) };
+      } else if (op.tipo === 'lancar') {
+        if (!b64) throw new Error('A foto deste lançamento se perdeu no aparelho. Exclua o registro e lance de novo.');
+        d = Object.assign({ acao: 'km_lancar', id: op.id, op: op.opId, km: op.km, em: op.em, foto: b64, fechar: op.fechar === true }, gps);
+      } else if (op.tipo === 'fechar') d = { acao: 'km_fechar', id: op.id, em: op.em };
+      else return null;
+      etapa('Enviando ' + (op.tipo === 'abrir' ? 'abertura' : op.tipo === 'fechar' ? 'fechamento' : 'lançamento') + ' de ' + op.id + '…');
+      return chamar(d).then(function (j) { guardarRel(j.rel); if (j.aviso) aviso(j.aviso, 6000); });
+    });
+  }
+
+  /* ---------- Sincronização (fila → servidor) ---------- */
+  var sincronizando = false, erroSinc = '', ultimaSinc = 0, envioAtual = '', tReenvio = null;
+  function etapa(t) { envioAtual = t; statusSinc(); }
+  function statusSinc() {
+    var minhas = fila.filter(opMinha), n = minhas.filter(function (o) { return !o.erro; }).length, nErr = minhas.filter(function (o) { return o.erro; }).length, t;
+    if (sincronizando) t = envioAtual || 'Enviando registros…';
+    else if (!navigator.onLine) t = n ? n + ' registro(s) aguardando internet.' : 'Sem internet: mostrando os dados guardados' + (snap.agora ? ' de ' + dataHora(snap.agora) : '') + '.';
+    else if (/ocupado/i.test(erroSinc)) t = 'O Google está gravando outro envio. Nova tentativa em instantes…';
+    else if (erroSinc) t = 'Falha ao atualizar: ' + erroSinc + '. O app tenta de novo sozinho.';
+    else if (n) t = n + ' registro(s) aguardando envio.';
+    else t = snap.agora ? 'Atualizado às ' + hhmm(snap.agora) + '.' : 'Ainda não atualizado.';
+    if (nErr) t += ' ' + nErr + ' com erro: abra o relatório para ver.';
+    $('sinc-txt').textContent = t; $('sinc').classList.toggle('erro', !!erroSinc || !!nErr);
+    $('btn-sinc').disabled = sincronizando;
+  }
+  function sincronizar(manual) {
+    if (sincronizando) return;
+    if (!navigator.onLine || !(window.M3E.auth && window.M3E.auth.currentUser)) { if (manual === true) aviso(navigator.onLine ? 'Login ainda não confirmado. Aguarde alguns segundos.' : 'Sem internet.'); statusSinc(); return; }
+    sincronizando = true; erroSinc = ''; statusSinc();
+    var fim = function () { sincronizando = false; envioAtual = ''; statusSinc(); };
+    if (navigator.locks && navigator.locks.request) {
+      navigator.locks.request('m3e-km-sinc', { ifAvailable: true }, function (trava) {
+        if (!trava) { fim(); return; }
+        return dbGet('fila').then(function (f) { if (Array.isArray(f)) fila = f; return rodarSinc(manual); });   // outra aba pode ter mudado a fila
+      }).catch(function () { fim(); });
+    } else rodarSinc(manual);
+  }
+  function rodarSinc(manual) {
+    var bloqueados = {}, parar = false, i = 0, enviados = 0;
+    function proximo() {
+      if (parar || i >= fila.length) return Promise.resolve();
+      var op = fila[i];
+      if (!opMinha(op) || op.erro || bloqueados[op.id]) { if (op.erro) bloqueados[op.id] = 1; i++; return proximo(); }
+      return passo(op).then(function () {
+        var k = fila.indexOf(op); if (k >= 0) { fila.splice(k, 1); i = k; }
+        enviados++; return dbDel('b:' + op.opId).then(salvarFila);
+      }, function (e) {
+        if (e && e.rede) { parar = true; erroSinc = e.message; return; }
+        op.erro = (e && e.message) || 'erro'; bloqueados[op.id] = 1; i = fila.indexOf(op) + 1;
+        return salvarFila();
+      }).then(proximo);
+    }
+    return proximo().then(function () {
+      if (parar) return;
+      etapa('Atualizando…');
+      return chamar({ acao: 'km_estado' }).then(function (j) {
+        snap = { relatorios: j.relatorios || [], emUso: j.emUso || {}, ultimos: j.ultimos || {}, listas: j.listas || { projetos: [], colaboradores: [] }, agora: j.agora || Date.now(), links: j.links || null, uid: meuUid() };
+        return dbSet('snap', snap);
+      }, function (e) { erroSinc = e.message; });
+    }).catch(function (e) { erroSinc = (e && e.message) || 'erro'; }).then(function () {
+      sincronizando = false; envioAtual = ''; ultimaSinc = Date.now(); render(); mostrarLinks();
+      if (pilha.indexOf('panel-det') >= 0) desenharDetalhe();
+      if (enviados) aviso(enviados === 1 ? 'Registro enviado ao Drive.' : enviados + ' registros enviados ao Drive.', 4000);
+      else if (manual === true && erroSinc && !/ocupado/i.test(erroSinc)) aviso('Não foi possível atualizar: ' + erroSinc, 6000);
+      if (erroSinc && navigator.onLine && (/ocupado/i.test(erroSinc) || fila.some(function (o) { return !o.erro && opMinha(o); }))) { clearTimeout(tReenvio); tReenvio = setTimeout(sincronizar, 30000); }
+    });
+  }
+  $('btn-sinc').addEventListener('click', function () { sincronizar(true); });
+  window.addEventListener('online', function () { rede(); setTimeout(sincronizar, 1500); });
+  window.addEventListener('offline', function () { rede(); statusSinc(); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && Date.now() - ultimaSinc > 60000) setTimeout(sincronizar, 800); });
+  setInterval(function () { if (!document.hidden && (fila.some(function (o) { return !o.erro && opMinha(o); }) || Date.now() - ultimaSinc > 300000)) sincronizar(); }, 120000);
+
+  /* ---------- Rede, nível e início ---------- */
+  function rede() { var n = $('net'), on = navigator.onLine; n.textContent = on ? 'Online' : 'Offline'; n.className = 'st' + (on ? '' : ' off'); }
+  rede();
+  function mostrarLinks() {
+    var l = snap.links;
+    $('aj-links').innerHTML = podeConfigurar && l ? '<a href="' + esc(l.planilha) + '" target="_blank" rel="noopener">Abrir a planilha de lançamentos ↗</a><br><a href="' + esc(l.pasta) + '" target="_blank" rel="noopener">Abrir a pasta no Drive ↗</a>' : '';
+  }
+  function aplicarNivel(info) {
+    usuario = info.user; perfil = info.perfil;
+    if (snap.uid && meuUid() && snap.uid !== meuUid()) snap = SNAP_VAZIO();   // dados de outra pessoa que usou este aparelho
+    podeConfigurar = window.M3E.temNivel(info.perfil, 'km', 'configurar');
+    podeTerceiros = window.M3E.temNivel(info.perfil, 'km', 'revisar');
+    document.querySelectorAll('#panel-ajuda .so-config').forEach(function (el) { el.hidden = !podeConfigurar; });
+    $('aj-nivel').textContent = 'Seu nível: ' + (podeConfigurar ? 'Configuração (vê todos os relatórios e fecha relatórios esquecidos)' : podeTerceiros ? 'Revisão (abre relatórios em nome de outras pessoas)' : 'Preenchimento (relatórios só no seu nome)') + '. Toque em um assunto para abrir.';
+    mostrarLinks(); render();
+  }
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    var tinhaSW = !!navigator.serviceWorker.controller, recarregou = false;
+    navigator.serviceWorker.addEventListener('controllerchange', function () { if (tinhaSW && !recarregou && !pilha.length) { recarregou = true; location.reload(); } });
+    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (reg) { try { reg.update(); } catch (e) {} }).catch(function () {}); });
+  }
+  var inicio = abrirDB().then(function () { return Promise.all([dbGet('snap'), dbGet('fila')]); }).then(function (res) {
+    if (res[0] && res[0].relatorios) snap = res[0];
+    fila = Array.isArray(res[1]) ? res[1] : [];
+    try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+    render();
+  });
+  window.M3E.exigirModulo('km').then(function (info) {
+    $('guarda').remove();
+    inicio.then(function () {
+      aplicarNivel(info);
+      return window.M3E.loginPronto || null;
+    }).then(function () { sincronizar(); });
+  });
+  document.addEventListener('m3e-perfil', function (e) { aplicarNivel(e.detail); });
+})();
+</script>
+</body>
+</html>

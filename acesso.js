@@ -4,7 +4,7 @@
 (function () {
   'use strict';
   var M3E = window.M3E = window.M3E || {};
-  M3E.versao = '40';
+  M3E.versao = '41';
   M3E.URL_SCRIPT = 'https://script.google.com/macros/s/AKfycbyIdnwmHeHO1Qx7dNNXernbNrh_ADPKYKC_CG8d6XqedUsE0YSRJVNjPnrXrewEojPyOw/exec';
 
   var cfg = window.M3E_FIREBASE || {};
@@ -108,7 +108,7 @@
   // Sair limpa o aparelho (pensado para celular compartilhado): relatórios, registros de equipamentos, rascunho,
   // perfil guardado e cache do banco. Se houver algo ainda não enviado, pede confirmação antes.
   // antes(): chamado só se a pessoa confirmar, antes do signOut (ex.: parar escutas do painel).
-  var BANCOS_LOCAIS = ['m3e-relatorio', 'm3e-equip'];   // bancos dos módulos (IndexedDB, depósito 'kv')
+  var BANCOS_LOCAIS = ['m3e-relatorio', 'm3e-equip', 'm3e-km'];   // bancos dos módulos (IndexedDB, depósito 'kv')
   // Lê um banco do módulo sem criá-lo: se ele não existe, a criação é cancelada e a contagem é 0.
   // ler(depósito) faz os pedidos e devolve a função que calcula o total quando a leitura termina.
   function contarNoBanco(nome, ler) {
@@ -145,8 +145,12 @@
       contarNoBanco('m3e-equip', function (st) {   // fila de Equipamentos (registros ainda não enviados)
         var qf = st.get('fila');
         return function () { return Array.isArray(qf.result) ? qf.result.length : 0; };
+      }),
+      contarNoBanco('m3e-km', function (st) {   // fila do Controle KM (registros ainda não enviados)
+        var qf = st.get('fila');
+        return function () { return Array.isArray(qf.result) ? qf.result.length : 0; };
       })
-    ]).then(function (r) { return { rel: r[0], eq: r[1] }; });
+    ]).then(function (r) { return { rel: r[0], eq: r[1], km: r[2] }; });
   }
   function limparAparelho() {
     var tarefas = [];
@@ -166,8 +170,9 @@
       var partes = [];
       if (p.rel) partes.push(p.rel + (p.rel === 1 ? ' relatório que ainda não foi enviado ao Drive' : ' relatórios que ainda não foram enviados ao Drive'));
       if (p.eq) partes.push(p.eq + (p.eq === 1 ? ' registro de equipamentos que ainda não foi enviado' : ' registros de equipamentos que ainda não foram enviados'));
+      if (p.km) partes.push(p.km + (p.km === 1 ? ' registro de KM de veículo que ainda não foi enviado' : ' registros de KM de veículos que ainda não foram enviados'));
       if (partes.length && !window.confirm('Há ' + partes.join(' e ') + ' neste aparelho.\n\nAo sair, os dados do app são apagados deste aparelho e esses dados serão perdidos. ' +
-        'Para não perder, toque em Cancelar, abra o módulo (Relatório de Campo ou Equipamentos) com internet e aguarde o envio.\n\nSair e apagar mesmo assim?')) return false;
+        'Para não perder, toque em Cancelar, abra o módulo (Relatório de Campo, Equipamentos ou Controle KM) com internet e aguarde o envio.\n\nSair e apagar mesmo assim?')) return false;
       if (antes) { try { antes(); } catch (e) {} }
       return (auth ? auth.signOut() : Promise.resolve()).then(limparAparelho).then(function () {
         location.reload();   // recomeça com o banco limpo

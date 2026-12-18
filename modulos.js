@@ -4,7 +4,7 @@
 // Sem nível no módulo = Sem acesso.
 window.M3E_NIVEIS = [
   { id: 'preencher', nome: 'Preenchimento', descricao: 'Lança só em seu nome e vê só os seus registros.' },
-  { id: 'revisar', nome: 'Revisão', descricao: 'Em Equipamentos, também lança em nome de outras pessoas e recebe devoluções. No Relatório, igual ao Preenchimento.' },
+  { id: 'revisar', nome: 'Revisão', descricao: 'Em Equipamentos e no Controle KM, também lança em nome de outras pessoas (e recebe devoluções de equipamentos). No Relatório, igual ao Preenchimento.' },
   { id: 'configurar', nome: 'Configuração', descricao: 'Acesso total: todos os registros, listas e ajustes.' }
 ];
 
@@ -22,5 +22,12 @@ window.M3E_MODULOS = [
     descricao: 'Controle de saída e volta dos equipamentos de campo, com vídeo e termo em PDF.',
     pagina: 'equipamentos.html',
     sigla: 'EQ'
+  },
+  {
+    id: 'km',
+    nome: 'Controle KM Veículos',
+    descricao: 'KM dos carros da empresa: abertura na retirada, lançamentos com foto do hodômetro e fechamento na devolução.',
+    pagina: 'km.html',
+    sigla: 'KM'
   }
 ];
