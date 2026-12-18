@@ -124,6 +124,11 @@ input:focus-visible, button:focus-visible { outline: 3px solid var(--teal); outl
 .pk-lista { display: grid; gap: 6px; }
 .pk { width: 100%; text-align: left; min-height: 48px; padding: 9px 12px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--field); color: var(--ink); }
 .pk.on { border-color: var(--teal); background: var(--teal); color: var(--on-teal); }
+.pk-it { display: flex; gap: 6px; } .pk-it .pk { flex: 1; min-width: 0; }
+.pk-it .rm { flex: none; width: 92px; border: 1.5px solid var(--danger); color: var(--danger); background: transparent; border-radius: 10px; font-size: .75rem; font-weight: 700; }
+.pk-it .rm.armado { background: var(--danger); color: #fff; }
+.ocupado { opacity: .55; pointer-events: none; }
+.btn.dash { border-style: dashed; }
 .aj details { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
 .aj summary { cursor: pointer; padding: 14px 16px; font-weight: 700; font-size: .95rem; list-style: none; display: flex; justify-content: space-between; gap: 10px; }
 .aj summary::-webkit-details-marker { display: none; }
@@ -238,6 +243,8 @@ input:focus-visible, button:focus-visible { outline: 3px solid var(--teal); outl
   <div class="ph"><div class="in"><h2 id="h-pk">Selecione</h2><button class="hbtn" type="button" data-fechar>Fechar</button></div></div>
   <div class="pb">
     <input id="pk-busca" type="search" placeholder="Pesquisar" autocomplete="off" aria-label="Pesquisar na lista">
+    <button id="pk-novo" class="btn dash" type="button" hidden>+ Adicionar novo projeto</button>
+    <p id="pk-aviso" class="hint" hidden></p>
     <div id="pk-lista" class="pk-lista"></div>
   </div>
 </div>
@@ -264,6 +271,7 @@ input:focus-visible, button:focus-visible { outline: 3px solid var(--teal); outl
     <details><summary>Arquivos no Drive</summary><div class="ct"><p>Pasta <b>Controle KM Veículos</b>: a planilha com todos os lançamentos e uma pasta por colaborador com o PDF de cada relatório (atualizado a cada lançamento) e as fotos do hodômetro. O link do PDF aparece dentro do relatório.</p></div></details>
     <details class="so-config" hidden><summary>Configuração</summary><div class="ct">
       <p>Abra um relatório em aberto de outra pessoa e toque em <b>Fechar sem lançamento</b> para encerrar um relatório esquecido. O fechamento fica registrado com seu e-mail.</p>
+      <p><b>Projetos:</b> vêm da planilha <b>Lista de Projetos</b> (a mesma do Relatório de Campo e de Equipamentos). Na lista de Projeto, digite na pesquisa e toque em <b>+ Adicionar</b>, ou toque em <b>Remover</b> e depois <b>Confirmar</b>. Precisa de internet.</p>
       <p id="aj-links"></p>
     </div></details>
   </div>
@@ -480,21 +488,62 @@ input:focus-visible, button:focus-visible { outline: 3px solid var(--teal); outl
   $('btn-ajuda').addEventListener('click', function () { abrirSheet('panel-ajuda'); });
 
   /* ---------- Lista com pesquisa ---------- */
-  var pk = null;
-  function abrirLista(titulo, itens, atual, onOk) {
-    pk = { itens: itens, atual: atual, onOk: onOk };
-    $('h-pk').textContent = titulo; $('pk-busca').value = '';
+  // fonte(): devolve os itens atuais. gerir: Configuração inclui/remove projetos (planilha Lista de Projetos, a mesma do Relatório e de Equipamentos).
+  var pk = null, rmArmado = null, tRm = null, pkOcupado = false;
+  function abrirLista(titulo, fonte, atual, onOk, gerir) {
+    pk = { fonte: fonte, atual: atual, onOk: onOk, gerir: !!gerir && podeConfigurar };
+    $('h-pk').textContent = titulo; $('pk-busca').value = ''; rmArmado = null;
     desenharLista(); abrirSheet('picker');
-    if (itens.length > 8) setTimeout(function () { $('pk-busca').focus(); }, 80);
+    if (fonte().length > 8 || pk.gerir) setTimeout(function () { $('pk-busca').focus(); }, 80);
+    // lista vazia (1º acesso ainda carregando ou sem internet antes): tenta buscar de novo
+    if (!fonte().length && navigator.onLine && !sincronizando) sincronizar();
   }
   function desenharLista() {
-    var q = normaliza($('pk-busca').value);
-    var its = pk.itens.filter(function (t) { return !q || normaliza(t).indexOf(q) >= 0; });
-    $('pk-lista').innerHTML = its.length ? its.map(function (t) { return '<button class="pk' + (t === pk.atual ? ' on' : '') + '" type="button" data-v="' + esc(t) + '">' + esc(t) + '</button>'; }).join('')
-      : '<div class="vazio-box">Nada encontrado' + (snap.agora ? '' : '. Conecte-se e toque em Atualizar para carregar as listas') + '.</div>';
+    if (!pk) return;
+    var q = normaliza($('pk-busca').value), itens = pk.fonte();
+    var its = itens.filter(function (t) { return !q || normaliza(t).indexOf(q) >= 0; });
+    $('pk-lista').innerHTML = its.length ? its.map(function (t) {
+      var bt = '<button class="pk' + (t === pk.atual ? ' on' : '') + '" type="button" data-v="' + esc(t) + '">' + esc(t) + '</button>';
+      if (!pk.gerir) return bt;
+      var arm = rmArmado === t;
+      return '<div class="pk-it">' + bt + '<button class="rm' + (arm ? ' armado' : '') + '" type="button" data-rm="' + esc(t) + '">' + (arm ? 'Confirmar' : 'Remover') + '</button></div>';
+    }).join('') : '<div class="vazio-box">' + (sincronizando ? 'Carregando a lista…' : 'Nada encontrado' + (snap.agora ? '' : '. Conecte-se à internet para carregar a lista de projetos') + '.') + '</div>';
+    var txt = limpa($('pk-busca').value), existe = itens.some(function (t) { return normaliza(t) === normaliza(txt); });
+    $('pk-novo').hidden = !pk.gerir;
+    $('pk-novo').textContent = txt && !existe ? '+ Adicionar "' + txt + '"' : '+ Adicionar novo projeto';
+    var av = snap.erroListas || '';
+    $('pk-aviso').textContent = av; $('pk-aviso').hidden = !av;
   }
-  $('pk-busca').addEventListener('input', desenharLista);
-  $('pk-lista').addEventListener('click', function (e) { var b = e.target.closest('.pk'); if (!b) return; var f = pk.onOk; fecharSheet(); f(b.dataset.v); });
+  // Inclui ou remove um projeto na planilha Lista de Projetos (precisa de internet).
+  function alterarLista(dados, depois) {
+    if (pkOcupado) return;
+    if (!navigator.onLine) { aviso('Sem internet. Incluir ou remover projetos precisa de conexão.', 5000); return; }
+    pkOcupado = true; $('pk-novo').classList.add('ocupado'); $('pk-lista').classList.add('ocupado'); aviso('Atualizando a lista de projetos…', 30000);
+    chamar(Object.assign({ acao: 'km_lista' }, dados), 60000).then(function (j) {
+      snap.listas.projetos = j.projetos || []; dbSet('snap', snap);
+      aviso(j.msg || 'Lista atualizada.', 4500);
+      if (depois) depois(); desenharLista();
+    }, function (e) { aviso('Não foi possível alterar a lista: ' + ((e && e.message) || 'erro'), 7000); })
+      .then(function () { pkOcupado = false; $('pk-novo').classList.remove('ocupado'); $('pk-lista').classList.remove('ocupado'); });
+  }
+  $('pk-novo').addEventListener('click', function () {
+    var txt = limpa($('pk-busca').value);
+    if (!txt) { aviso('Digite o nome do novo projeto na pesquisa e toque em Adicionar.', 4500); $('pk-busca').focus(); return; }
+    alterarLista({ op: 'incluir', item: txt }, function () {
+      var achou = pk.fonte().filter(function (t) { return normaliza(t) === normaliza(txt); })[0];
+      if (achou) { var f = pk.onOk; fecharSheet(); f(achou); }
+    });
+  });
+  $('pk-busca').addEventListener('input', function () { rmArmado = null; desenharLista(); });
+  $('pk-lista').addEventListener('click', function (e) {
+    var rm = e.target.closest('[data-rm]');
+    if (rm) {
+      var alvo = rm.dataset.rm; clearTimeout(tRm);
+      if (rmArmado !== alvo) { rmArmado = alvo; tRm = setTimeout(function () { rmArmado = null; desenharLista(); }, 3500); desenharLista(); return; }
+      rmArmado = null; alterarLista({ op: 'remover', item: alvo }); return;
+    }
+    var b = e.target.closest('.pk'); if (!b) return; var f = pk.onOk; fecharSheet(); f(b.dataset.v);
+  });
 
   /* ---------- GPS (captura sozinha ao abrir o formulário) ---------- */
   function Gps(saida, btn, semBtn) {
@@ -588,10 +637,10 @@ input:focus-visible, button:focus-visible { outline: 3px solid var(--teal); outl
     if (!podeTerceiros) return;
     var nomes = (snap.listas.colaboradores || []).slice();
     if (meuNome() && nomes.indexOf(meuNome()) < 0) nomes.unshift(meuNome());
-    abrirLista('Usuário', nomes, nova.colaborador, function (v) { nova.colaborador = v; erroCampo('n-user', ''); desenharNovo(); });
+    abrirLista('Usuário', function () { return nomes; }, nova.colaborador, function (v) { nova.colaborador = v; erroCampo('n-user', ''); desenharNovo(); });
   });
   $('n-proj').addEventListener('click', function () {
-    abrirLista('Projeto', snap.listas.projetos || [], nova.projeto, function (v) { nova.projeto = v; erroCampo('n-proj', ''); desenharNovo(); });
+    abrirLista('Projeto', function () { return snap.listas.projetos || []; }, nova.projeto, function (v) { nova.projeto = v; erroCampo('n-proj', ''); desenharNovo(); }, true);
   });
   $('n-placa').addEventListener('input', function () { erroCampo('n-placa', ''); desenharNovo(); });
   $('n-placa').addEventListener('blur', function () { var p = placaLimpa(this.value); if (RE_PLACA.test(p)) this.value = placaTxt(p); });
@@ -811,12 +860,13 @@ input:focus-visible, button:focus-visible { outline: 3px solid var(--teal); outl
       if (parar) return;
       etapa('Atualizando…');
       return chamar({ acao: 'km_estado' }).then(function (j) {
-        snap = { relatorios: j.relatorios || [], emUso: j.emUso || {}, ultimos: j.ultimos || {}, listas: j.listas || { projetos: [], colaboradores: [] }, agora: j.agora || Date.now(), links: j.links || null, uid: meuUid() };
+        snap = { relatorios: j.relatorios || [], emUso: j.emUso || {}, ultimos: j.ultimos || {}, listas: j.listas || { projetos: [], colaboradores: [] }, agora: j.agora || Date.now(), links: j.links || null, erroListas: j.erroListas || '', uid: meuUid() };
         return dbSet('snap', snap);
       }, function (e) { erroSinc = e.message; });
     }).catch(function (e) { erroSinc = (e && e.message) || 'erro'; }).then(function () {
       sincronizando = false; envioAtual = ''; ultimaSinc = Date.now(); render(); mostrarLinks();
       if (pilha.indexOf('panel-det') >= 0) desenharDetalhe();
+      if (pilha.indexOf('picker') >= 0) desenharLista();
       if (enviados) aviso(enviados === 1 ? 'Registro enviado ao Drive.' : enviados + ' registros enviados ao Drive.', 4000);
       else if (manual === true && erroSinc && !/ocupado/i.test(erroSinc)) aviso('Não foi possível atualizar: ' + erroSinc, 6000);
       if (erroSinc && navigator.onLine && (/ocupado/i.test(erroSinc) || fila.some(function (o) { return !o.erro && opMinha(o); }))) { clearTimeout(tReenvio); tReenvio = setTimeout(sincronizar, 30000); }
