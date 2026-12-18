@@ -656,7 +656,14 @@ input:focus-visible, button:focus-visible { outline: 3px solid var(--teal); outl
     if (!nova.foto) { erroCampo('n-foto', 'Tire a foto do hodômetro.'); erros++; }
     if (erros) { aviso('Confira os campos marcados.'); return; }
     var ult = ultimoDaPlaca(p);
-    if (ult && k < ult.km && !confirm('O KM informado (' + km(k) + ') é menor que o último KM registrado desta placa (' + km(ult.km) + '). Confirmar mesmo assim?')) return;
+    if (ult && k < ult.km) {
+      M3E.confirmar('O KM informado (' + km(k) + ') é menor que o último KM registrado desta placa (' + km(ult.km) + ').\n\nConfirmar mesmo assim?', { ok: 'Confirmar' })
+        .then(function (sim) { if (sim) gravarAbertura(p, k, loc); });
+      return;
+    }
+    gravarAbertura(p, k, loc);
+  });
+  function gravarAbertura(p, k, loc) {
     gpsN.parar();
     var op = Object.assign({ opId: novoOp(), tipo: 'abrir', id: novoId(), colaborador: nova.colaborador, colabUid: nova.colaborador === meuNome() ? meuUid() : '', projeto: nova.projeto, placa: p, km: k, em: Date.now() }, loc);
     $('n-confirmar').disabled = true;
@@ -668,7 +675,7 @@ input:focus-visible, button:focus-visible { outline: 3px solid var(--teal); outl
       render(); aviso(navigator.onLine ? 'Relatório aberto. Enviando…' : 'Relatório aberto e guardado no aparelho. Será enviado quando houver internet.', 4500);
       sincronizar();
     });
-  });
+  }
 
   /* ---------- Detalhe ---------- */
   var detId = '';
@@ -706,9 +713,11 @@ input:focus-visible, button:focus-visible { outline: 3px solid var(--teal); outl
     var dele = fila.filter(function (o) { return o.id === id && opMinha(o); });
     var i0 = dele.findIndex(function (o) { return o.erro; }); if (i0 < 0) return;
     var tirar = dele.slice(i0);
-    if (!confirm('Excluir ' + (tirar.length === 1 ? 'o registro com erro' : 'os ' + tirar.length + ' registros (com erro e seguintes)') + ' deste relatório? Eles não foram enviados e serão perdidos.')) return;
-    tirar.forEach(function (o) { fila.splice(fila.indexOf(o), 1); dbDel('b:' + o.opId); });
-    salvarFila().then(function () { render(); desenharDetalhe(); });
+    M3E.confirmar('Excluir ' + (tirar.length === 1 ? 'o registro com erro' : 'os ' + tirar.length + ' registros (com erro e seguintes)') + ' deste relatório?\n\nEles não foram enviados e serão perdidos.', { ok: 'Excluir', perigo: true }).then(function (sim) {
+      if (!sim) return;
+      tirar.forEach(function (o) { fila.splice(fila.indexOf(o), 1); dbDel('b:' + o.opId); });
+      salvarFila().then(function () { render(); desenharDetalhe(); });
+    });
   }
 
   /* ---------- Lançamento ---------- */
@@ -744,8 +753,15 @@ input:focus-visible, button:focus-visible { outline: 3px solid var(--teal); outl
     if (!loc) { erroCampo('l-gps', 'Aguarde a localização ou toque em Sem sinal de GPS.'); erros++; }
     if (!lanc.foto) { erroCampo('l-foto', 'Tire a foto do hodômetro.'); erros++; }
     if (erros) { aviso('Confira os campos marcados.'); return; }
+    if (lanc.fechar) {
+      M3E.confirmar('Registrar a devolução com KM ' + km(k) + ' e FECHAR o relatório?\n\nDepois de fechado ele não recebe novos lançamentos.', { ok: 'Fechar relatório' })
+        .then(function (sim) { if (sim && lanc) gravarLancamento(k, loc); });
+      return;
+    }
+    gravarLancamento(k, loc);
+  });
+  function gravarLancamento(k, loc) {
     var fechar = lanc.fechar;
-    if (fechar && !confirm('Registrar a devolução com KM ' + km(k) + ' e FECHAR o relatório? Depois de fechado ele não recebe novos lançamentos.')) return;
     gpsL.parar();
     var op = Object.assign({ opId: novoOp(), tipo: 'lancar', id: lanc.id, km: k, em: Date.now(), fechar: fechar }, loc);
     $('l-confirmar').disabled = true;
@@ -757,7 +773,7 @@ input:focus-visible, button:focus-visible { outline: 3px solid var(--teal); outl
       aviso((fechar ? 'Relatório fechado. ' : 'Lançamento registrado. ') + (navigator.onLine ? 'Enviando…' : 'Será enviado quando houver internet.'), 4500);
       sincronizar();
     });
-  });
+  }
 
   /* ---------- Comunicação com o servidor (Apps Script) ---------- */
   function erroRede(m) { var e = new Error(m); e.rede = true; return e; }

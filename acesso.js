@@ -4,7 +4,7 @@
 (function () {
   'use strict';
   var M3E = window.M3E = window.M3E || {};
-  M3E.versao = '43';
+  M3E.versao = '44';
   M3E.URL_SCRIPT = 'https://script.google.com/macros/s/AKfycbyIdnwmHeHO1Qx7dNNXernbNrh_ADPKYKC_CG8d6XqedUsE0YSRJVNjPnrXrewEojPyOw/exec';
 
   var cfg = window.M3E_FIREBASE || {};
@@ -165,21 +165,53 @@
     if (db) tarefas.push(db.terminate().then(function () { return db.clearPersistence(); }).catch(function () {}));
     return Promise.all(tarefas);
   }
+  // Janela de confirmação do próprio app (no lugar do confirm() do navegador, que mostra o endereço do site no topo).
+  // Devolve Promise<boolean>. op: { ok: 'Texto do botão', cancelar: 'Cancelar', perigo: true (botão vermelho) }
+  M3E.confirmar = function (texto, op) {
+    op = op || {};
+    return new Promise(function (fim) {
+      var fundo = document.createElement('div'), caixa = document.createElement('div'), p = document.createElement('p'),
+        barra = document.createElement('div'), bNao = document.createElement('button'), bSim = document.createElement('button');
+      fundo.setAttribute('role', 'presentation');
+      fundo.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:rgba(10,20,35,.55);display:flex;align-items:center;justify-content:center;padding:20px';
+      caixa.setAttribute('role', 'alertdialog'); caixa.setAttribute('aria-modal', 'true');
+      caixa.style.cssText = 'background:#fff;color:#1b2633;border-radius:14px;max-width:420px;width:100%;padding:20px 18px 14px;box-shadow:0 12px 40px rgba(0,0,0,.3);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif';
+      p.style.cssText = 'margin:0 0 16px;white-space:pre-line';
+      p.textContent = texto;
+      barra.style.cssText = 'display:flex;gap:10px;justify-content:flex-end';
+      var base = 'border:0;border-radius:10px;padding:11px 16px;font:inherit;font-weight:700;cursor:pointer;min-width:96px';
+      bNao.type = bSim.type = 'button';
+      bNao.textContent = op.cancelar || 'Cancelar'; bNao.style.cssText = base + ';background:#eef1f5;color:#1b2633';
+      bSim.textContent = op.ok || 'Confirmar'; bSim.style.cssText = base + ';color:#fff;background:' + (op.perigo ? '#c0392b' : '#0e6e6e');
+      barra.appendChild(bNao); barra.appendChild(bSim); caixa.appendChild(p); caixa.appendChild(barra); fundo.appendChild(caixa);
+      function fechar(v) { document.removeEventListener('keydown', tecla, true); fundo.remove(); fim(v); }
+      function tecla(e) { if (e.key === 'Escape') { e.preventDefault(); fechar(false); } }
+      bNao.addEventListener('click', function () { fechar(false); });
+      bSim.addEventListener('click', function () { fechar(true); });
+      fundo.addEventListener('click', function (e) { if (e.target === fundo) fechar(false); });
+      document.addEventListener('keydown', tecla, true);
+      document.body.appendChild(fundo); bSim.focus();
+    });
+  };
+
   M3E.sair = function (antes) {
     return relatoriosPendentes().then(function (p) {
       var partes = [];
       if (p.rel) partes.push(p.rel + (p.rel === 1 ? ' relatório que ainda não foi enviado ao Drive' : ' relatórios que ainda não foram enviados ao Drive'));
       if (p.eq) partes.push(p.eq + (p.eq === 1 ? ' registro de equipamentos que ainda não foi enviado' : ' registros de equipamentos que ainda não foram enviados'));
       if (p.km) partes.push(p.km + (p.km === 1 ? ' registro de KM de veículo que ainda não foi enviado' : ' registros de KM de veículos que ainda não foram enviados'));
-      if (partes.length && !window.confirm('Há ' + partes.join(' e ') + ' neste aparelho.\n\nAo sair, os dados do app são apagados deste aparelho e esses dados serão perdidos. ' +
-        'Para não perder, toque em Cancelar, abra o módulo (Relatório de Campo, Equipamentos ou Controle KM) com internet e aguarde o envio.\n\nSair e apagar mesmo assim?')) return false;
-      if (antes) { try { antes(); } catch (e) {} }
-      return (auth ? auth.signOut() : Promise.resolve()).then(limparAparelho).then(function () {
-        location.reload();   // recomeça com o banco limpo
-        return true;
-      });
+      var pergunta = !partes.length ? Promise.resolve(true) : M3E.confirmar('Há ' + partes.join(' e ') + ' neste aparelho.\n\nAo sair, os dados do app são apagados deste aparelho e esses dados serão perdidos. ' +
+        'Para não perder, toque em Cancelar, abra o módulo (Relatório de Campo, Equipamentos ou Controle KM) com internet e aguarde o envio.\n\nSair e apagar mesmo assim?', { ok: 'Sair e apagar', perigo: true });
+      return pergunta.then(function (sim) { return sim ? sairJa(antes) : false; });
     });
   };
+  function sairJa(antes) {
+    if (antes) { try { antes(); } catch (e) {} }
+    return (auth ? auth.signOut() : Promise.resolve()).then(limparAparelho).then(function () {
+      location.reload();   // recomeça com o banco limpo
+      return true;
+    });
+  }
 
   M3E.mensagemErro = function (e) {
     var c = (e && e.code) || '';
